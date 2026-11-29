@@ -51,6 +51,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
   const [termsAcknowledged,setTermsAcknowledged]=useState(false);
   const [policyReady,setPolicyReady]=useState<boolean|undefined>(undefined);
   const [policy,setPolicy]=useState<{version:string;identity_agreements:boolean;ai_consent:boolean;eligibility_verified:boolean;policy_ready:boolean;receipts:{receipt_id:string;purpose:string;version:string;decision:string;recorded_at:string;text_sha256:string}[]}|null>(null);
+  const [policyIdentity,setPolicyIdentity]=useState("");
   const [policyBusy,setPolicyBusy]=useState(false);
   const [policyNotice,setPolicyNotice]=useState("");
   const [google,setGoogle]=useState(false);
@@ -169,7 +170,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
         setLedger(null);setTokens(null);setModelReady(false);
         setLedgerNotice("");setIdentity("");setMemberUsage(null);setMembers(null);setUnresolved(true);
         setLedgerBusy(false);
-        setPhase("email");setIdentityAcknowledged(false);setTermsAcknowledged(false);setPolicy(null);setPolicyReady(undefined);
+        setPhase("email");setIdentityAcknowledged(false);setTermsAcknowledged(false);setPolicy(null);setPolicyIdentity("");setPolicyReady(undefined);
       }
     } catch (error) {
       if (error instanceof Error && error.message === "email_rate_limited") {
@@ -192,7 +193,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       const data=await response.json();
       if(!response.ok||data.version!=="p55-protected-test-v1"||!Array.isArray(data.receipts))throw Error("policy_unavailable");
       if(!current())return;
-      setPolicy(data);
+      setPolicy(data);setPolicyIdentity(identity);
       if(action){setPolicyNotice("Preview agreement recorded. No public legal policy is effective.");await checkLedger();}
     }catch{if(current()){setPolicy(null);setPolicyNotice("Preview agreement unavailable. No new access granted.");}}
     finally{if(current())setPolicyBusy(false);}
@@ -248,10 +249,10 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
           <button type="button" disabled={ledgerBusy||busy} onClick={()=>void checkLedger()} className="text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Check budget ledger</button>
         </details>
         <p className="pb-1">AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.</p>
+        {google&&policyReady===false&&<p className="text-nota-yellow" role="status">Inference locked pending verified eligibility and release prerequisites.</p>}
         {google&&<details className="pb-1" data-testid="p55-policy-panel"><summary className="cursor-pointer text-nota-cyan">Preview policy &amp; agreements</summary>
           <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are Preview test acknowledgements only.</p><p>Account deletion is locked for real accounts during Preview. Verified reauthentication and secure receipt delivery require further validation. No deletion has been requested or executed by this panel.</p>
-          {policyReady===false&&<p className="text-nota-yellow" role="status">Inference locked pending verified eligibility and release prerequisites.</p>}
-          {policy&&<><p>Eligibility: {policy.eligibility_verified?"Verified":"Not verified"} · Identity agreements: {policy.identity_agreements?"Recorded":"Sign out and reconnect"} · AI test consent: {policy.ai_consent?"Accepted":"Not accepted"}</p>
+          {policy&&policyIdentity===identity&&<><p>Eligibility: {policy.eligibility_verified?"Verified":"Not verified"} · Identity agreements: {policy.identity_agreements?"Recorded":"Sign out and reconnect"} · AI test consent: {policy.ai_consent?"Accepted":"Not accepted"}</p>
           <p>I agree to send my prompts and relevant context to BytePlus ModelArk for protected Preview testing only. Provider safety logs and international processing may apply; no private data. I can withdraw this agreement.</p>
           <button type="button" disabled={policyBusy||!policy.identity_agreements||policy.ai_consent} className="text-nota-yellow mr-3" onClick={()=>void loadPolicy("accept_ai")}>Accept Preview AI consent</button>
           <button type="button" disabled={policyBusy||!policy.ai_consent} className="text-nota-yellow" onClick={()=>void loadPolicy("withdraw_ai")}>Withdraw Preview AI consent</button>

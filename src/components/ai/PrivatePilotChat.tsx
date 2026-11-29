@@ -53,7 +53,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
   setTurns(old=>[...old,{id,prompt,answer:"",state:"pending"}]);setMessage("");
   let admitted=false,completed=false,answer="",usage:Usage|undefined,context="",references:CanonReference[]=[];
   try{
-   const response=await fetch("/api/ai/pilot",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(sessionKey?{"X-NOTA-Session":sessionKey,"X-NOTA-Privacy":"p55-preview-2026-11-29"}:{})},body:JSON.stringify({message:prompt,history}),signal:controller.signal});
+   const response=await fetch("/api/ai/pilot",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(sessionKey?{"X-NOTA-Session":sessionKey,"X-NOTA-Privacy":"p55-protected-test-v1"}:{})},body:JSON.stringify({message:prompt,history}),signal:controller.signal});
    if(response.status===401){onSessionExpired();throw new Error("session_expired");}
    if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(typeof data.error==="string"?data.error:"request_unavailable");}
    admitted=true;

@@ -62,7 +62,7 @@ test('Member sees own ledger only, cannot administer or bypass session binding',
  r=response();await b(req('POST',{action:'list_members'},{cookie:cookies(MEMBER)}),r);assert.equal(r.statusCode,403);
  r=response();await p(req('POST',{message:'x'},{cookie:cookies(MEMBER),'x-nota-session':'wrong'}),r);assert.equal(r.statusCode,401);assert.equal(calls.includes('/rest/v1/rpc/p53_reserve'),false);
  for(const ack of [undefined,'old-notice']){r=response();await p(req('POST',{message:'x'},{cookie:cookies(MEMBER),'x-nota-session':key,...(ack?{'x-nota-privacy':ack}:{})}),r);assert.equal(r.statusCode,428);assert.equal(r.body.error,'privacy_acknowledgement_required');assert.equal(calls.includes('/rest/v1/rpc/p53_reserve'),false);}
- r=response();await p(req('POST',{message:'x'},{cookie:cookies(MEMBER),'x-nota-session':key,'x-nota-privacy':'p55-preview-2026-11-29'}),r);assert.equal(r.statusCode,429);assert.ok(calls.includes('/rest/v1/rpc/p53_reserve'));assert.equal(calls.includes('/api/v3/chat/completions'),false);
+ r=response();await p(req('POST',{message:'x'},{cookie:cookies(MEMBER),'x-nota-session':key,'x-nota-privacy':'p55-protected-test-v1'}),r);assert.equal(r.statusCode,429);assert.ok(calls.includes('/rest/v1/rpc/p53_reserve'));assert.equal(calls.includes('/api/v3/chat/completions'),false);
 }));
 test('Owner role requires immutable UID, verified email and Google identity; logout revokes application session',()=>withConfig(async()=>{
  const h=(await session).default;let calls=[];

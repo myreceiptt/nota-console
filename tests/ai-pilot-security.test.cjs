@@ -296,7 +296,7 @@ const p53Token='eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:OWNER_ID,
 const p53User={id:OWNER_ID,email:'owner@example.com',email_confirmed_at:'2026-01-01T00:00:00Z',identities:[{provider:'google'}]};
 const p53Profile={user_id:OWNER_ID,role:'owner',expires_at:'2099-01-01T00:00:00Z'};
 function p53Request(body){const r=request('POST',body);r.headers.host=new URL(p53Origin).host;r.headers.origin=p53Origin;return r;}
-async function signedP53(body){const r=p53Request(body);r.headers.cookie='__Host-nota_p53_access='+p53Token;r.headers['x-nota-session']=(await import('../lib/ai/p53-auth.mjs')).sessionKey(principal);r.headers['x-nota-privacy']='p55-preview-2026-11-29';return r;}
+async function signedP53(body){const r=p53Request(body);r.headers.cookie='__Host-nota_p53_access='+p53Token;r.headers['x-nota-session']=(await import('../lib/ai/p53-auth.mjs')).sessionKey(principal);r.headers['x-nota-privacy']='p55-protected-test-v1';return r;}
 async function withArk(fn) {
   await withConfig(async()=>{
     const {BRANCH}=await ark;

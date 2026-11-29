@@ -283,7 +283,7 @@ async function main() {
       await healthy('P5.2 local logout and no transcript storage');
       // Same terminal, new identity state; no external OAuth or inference calls.
       await evaluate('('+(()=>{
-        const prior=window.fetch;window.__p53active=false;window.__p53refresh=0;
+        const prior=window.fetch;window.__p53active=false;window.__p53refresh=0;window.__p55Ready=true;window.__p55Consent=false;window.__p55Receipts=[];
         window.fetch=async(url,opt)=>{
           if(url==='/api/ai/pilot-session'){
             const action=opt?.body?JSON.parse(opt.body).action:null;
@@ -293,7 +293,16 @@ async function main() {
           }
           if(url==='/api/ai/pilot-budget'){
             if(!window.__p53active)return Response.json({error:'session_required'},{status:401});
-            return Response.json({role:'member',session_key:'member-session',member_usage:{input_tokens:123,output_tokens:20,reasoning_tokens:0,reserved_tokens:0,completed_requests:1,daily_requests:1,daily_limit:3,global_daily_available:true},daily_limit:3,unresolved:false,model_enabled:true});
+            return Response.json({role:'member',session_key:'member-session',member_usage:{input_tokens:123,output_tokens:20,reasoning_tokens:0,reserved_tokens:0,completed_requests:1,daily_requests:1,daily_limit:3,global_daily_available:true},daily_limit:3,unresolved:false,policy_ready:window.__p55Ready,model_enabled:window.__p55Ready});
+          }
+          if(url==='/api/ai/pilot-policy'){
+            if(!window.__p53active)return Response.json({error:'session_required'},{status:401});
+            if(opt?.body){
+              const action=JSON.parse(opt.body).action;
+              window.__p55Consent=action==='accept_ai';
+              window.__p55Receipts.unshift({receipt_id:'fixture-'+window.__p55Receipts.length,purpose:'preview_ai',version:'p55-protected-test-v1',decision:window.__p55Consent?'accepted':'withdrawn',recorded_at:'2026-11-29T00:00:00Z',text_sha256:'0'.repeat(64)});
+            }
+            return Response.json({version:'p55-protected-test-v1',effective:false,identity_agreements:true,ai_consent:window.__p55Consent,eligibility_verified:false,policy_ready:window.__p55Ready,receipts:window.__p55Receipts});
           }
           return prior(url,opt);
         };
@@ -318,6 +327,18 @@ async function main() {
       await click('[data-testid=p55-inference-ack]');
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),false);
       await healthy('P5.5 explicit privacy acknowledgement gates identity button and inference composer');
+      await evaluate('window.__p55Ready=false;document.querySelector("[data-testid=pilot-budget-status]").open=true');
+      await byText('Check budget ledger');
+      await until(()=>evaluate('document.body.innerText.includes("Inference locked pending verified eligibility")'),'P5.5 locked policy gate');
+      assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),true);
+      await evaluate('document.querySelector("[data-testid=p55-policy-panel]").open=true');
+      await until(()=>evaluate('document.body.innerText.includes("Eligibility: Not verified")'),'P5.5 policy state');
+      await byText('Accept Preview AI consent');
+      await until(()=>evaluate('document.body.innerText.includes("AI test consent: Accepted")'),'P5.5 consent receipt');
+      assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),true);
+      await byText('Withdraw Preview AI consent');
+      await until(()=>evaluate('document.body.innerText.includes("AI test consent: Not accepted")&&window.__p55Receipts.length===2'),'P5.5 withdrawal');
+      await healthy('P5.5 durable agreement UI and eligibility lock (mocked API)');
       await evaluate('document.querySelector("[data-testid=pilot-budget-status]").open=true');
       await evaluate('window.__p53active=false');
       await byText('Check budget ledger');
@@ -325,6 +346,14 @@ async function main() {
       await healthy('P5.3 Google entry, private Member usage and refresh fixture');
       await byText('Sign out');
       await until(()=>evaluate('document.body.innerText.includes("Continue with Google")&&!document.querySelector("#notagent-input")'),'P5.3 logout clears transcript');
+      await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const original=window.fetch;window.fetch=async(u,o)=>u==='/api/ai/pilot-transparency'?Response.json({snapshot_day:'2026-11-29',model:'Dola-Seed-2.0-mini 260428',canonical_version:'v1.0',policy_version:'v1.0',policy_effective:false,counts_suppressed:true}):original(u,o);})()`});
+      for(const route of ['privacy','terms','transparency']){
+        await send('Page.navigate',{url:url+route});
+        await until(()=>evaluate('!!document.querySelector("[data-testid=p55-review-page]")&&document.body.innerText.includes("NOT EFFECTIVE")'),'P5.5 '+route+' review page');
+        if(route==='transparency')await until(()=>evaluate('document.body.innerText.includes("Suppressed — privacy threshold pending")'),'P5.5 transparency suppression');
+        assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
+      }
+      await healthy('P5.5 narrow protected review routes and suppressed daily receipt');
       return;
     }
 
