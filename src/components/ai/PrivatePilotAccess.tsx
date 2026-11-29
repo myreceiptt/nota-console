@@ -48,6 +48,11 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
   const [phase, setPhase] = useState<Phase>("checking");
   const [email, setEmail] = useState("");
   const [identityAcknowledged,setIdentityAcknowledged]=useState(false);
+  const [termsAcknowledged,setTermsAcknowledged]=useState(false);
+  const [policyReady,setPolicyReady]=useState<boolean|undefined>(undefined);
+  const [policy,setPolicy]=useState<{version:string;identity_agreements:boolean;ai_consent:boolean;eligibility_verified:boolean;policy_ready:boolean;receipts:{receipt_id:string;purpose:string;version:string;decision:string;recorded_at:string;text_sha256:string}[]}|null>(null);
+  const [policyBusy,setPolicyBusy]=useState(false);
+  const [policyNotice,setPolicyNotice]=useState("");
   const [google,setGoogle]=useState(false);
   const [role,setRole]=useState<"owner"|"member">("owner");
   const [identity,setIdentity]=useState("");
@@ -82,7 +87,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
           response=await fetch("/api/ai/pilot-budget",{credentials:"same-origin",cache:"no-store",signal:controller.signal});
         }
       }
-      const data = await response.json() as { ledger?: Ledger; tokens?: TokenLedger; error?: string; model_enabled?: boolean; role?: "owner"|"member"; session_key?:string; member_usage?:MemberUsage; unresolved?:boolean };
+      const data = await response.json() as { ledger?: Ledger; tokens?: TokenLedger; error?: string; model_enabled?: boolean; role?: "owner"|"member"; session_key?:string; member_usage?:MemberUsage; unresolved?:boolean;policy_ready?:boolean };
       if (controller.signal.aborted) return;
       if (response.status === 401) {
         setLedger(null);setTokens(null);setModelReady(false);
@@ -100,7 +105,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       if(data.role==="member")setMembers(null);
       setLedger(data.ledger||null);
       setTokens(data.tokens||null);
-      setModelReady(data.model_enabled===true);
+      setModelReady(data.model_enabled===true);setPolicyReady(data.policy_ready);
       setLedgerNotice("Budget ledger verified.");
     } catch {
       if (!controller.signal.aborted) {setLedger(null);setTokens(null);setModelReady(false);setLedgerNotice("Budget check unavailable. AI remains disabled.");}
@@ -149,11 +154,11 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
   }, [active]);
 
   async function handle(action: "request_otp" | "logout" | "google_start") {
-    if (busy || (action==="google_start"&&!identityAcknowledged)) return;
+    if (busy || (action==="google_start"&&(!identityAcknowledged||!termsAcknowledged))) return;
     setBusy(true);
     setNotice("");
     try {
-      const data = await (action==="logout"?authLock(()=>session({action})):session(action==="google_start"?{action}:{action,email:email.trim()}));
+      const data = await (action==="logout"?authLock(()=>session({action})):session(action==="google_start"?{action,preview_privacy:"accepted",preview_terms:"accepted"}:{action,email:email.trim()}));
       if(action==="google_start"&&data.url){window.location.assign(data.url);return;}
       if (action === "request_otp" && data.status === "otp_requested") {
         setNotice("Check your Owner email and open the newest Magic Link on this protected Preview.");
@@ -162,7 +167,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
         setLedger(null);setTokens(null);setModelReady(false);
         setLedgerNotice("");setIdentity("");setMemberUsage(null);setMembers(null);setUnresolved(true);
         setLedgerBusy(false);
-        setPhase("email");setIdentityAcknowledged(false);
+        setPhase("email");setIdentityAcknowledged(false);setTermsAcknowledged(false);setPolicy(null);setPolicyReady(undefined);
       }
     } catch (error) {
       if (error instanceof Error && error.message === "email_rate_limited") {
@@ -175,6 +180,19 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
     }
   }
 
+  const loadPolicy=useCallback(async(action?: "accept_ai"|"withdraw_ai")=>{
+    if(!identity||!google)return;
+    setPolicyBusy(true);setPolicyNotice("");
+    try{
+      const response=await fetch("/api/ai/pilot-policy",{method:action?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{"X-NOTA-Session":identity,...(action?{"Content-Type":"application/json"}:{})},...(action?{body:JSON.stringify({action})}:{})});
+      const data=await response.json();
+      if(!response.ok||data.version!=="p55-protected-test-v1"||!Array.isArray(data.receipts))throw Error("policy_unavailable");
+      setPolicy(data);
+      if(action){setPolicyNotice("Preview agreement recorded. No public legal policy is effective.");await checkLedger();}
+    }catch{setPolicy(null);setPolicyNotice("Preview agreement unavailable. No new access granted.");}
+    finally{setPolicyBusy(false);}
+  },[identity,google,checkLedger]);
+  useEffect(()=>{if(phase==="signed-in"&&identity&&google)void loadPolicy();else setPolicy(null);},[phase,identity,google,loadPolicy]);
   async function manage(body:Record<string,string|boolean>){
     if(adminBusy||role!=="owner"||!google)return;
     setAdminBusy(true);setAdminNotice("");
@@ -225,6 +243,17 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
           <button type="button" disabled={ledgerBusy||busy} onClick={()=>void checkLedger()} className="text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Check budget ledger</button>
         </details>
         <p className="pb-1">AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.</p>
+        {google&&<details className="pb-1" data-testid="p55-policy-panel"><summary className="cursor-pointer text-nota-cyan">Preview policy &amp; agreements</summary>
+          <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are Preview test acknowledgements only.</p>
+          {policyReady===false&&<p className="text-nota-yellow" role="status">Inference locked pending verified eligibility and release prerequisites.</p>}
+          {policy&&<><p>Eligibility: {policy.eligibility_verified?"Verified":"Not verified"} · Identity agreements: {policy.identity_agreements?"Recorded":"Sign out and reconnect"} · AI test consent: {policy.ai_consent?"Accepted":"Not accepted"}</p>
+          <p>I agree to send my prompts and relevant context to BytePlus ModelArk for protected Preview testing only. Provider safety logs and international processing may apply; no private data. I can withdraw this agreement.</p>
+          <button type="button" disabled={policyBusy||!policy.identity_agreements||policy.ai_consent} className="text-nota-yellow mr-3" onClick={()=>void loadPolicy("accept_ai")}>Accept Preview AI consent</button>
+          <button type="button" disabled={policyBusy||!policy.ai_consent} className="text-nota-yellow" onClick={()=>void loadPolicy("withdraw_ai")}>Withdraw Preview AI consent</button>
+          <details><summary className="text-nota-cyan cursor-pointer">My Preview agreement receipts</summary>{policy.receipts.map(r=><p key={r.receipt_id} className="break-all">{r.purpose} · {r.decision} · {r.version} · {r.recorded_at} · {r.receipt_id} · SHA-256 {r.text_sha256}</p>)}</details></>}
+          <button type="button" disabled={policyBusy} className="text-nota-yellow" onClick={()=>void loadPolicy()}>Refresh agreements</button>
+          {policyNotice&&<p role="status">{policyNotice}</p>}
+        </details>}
         {notice&&<p role="status" className="text-nota-red">{notice}</p>}
       </div>
       <PrivatePilotChat key={identity||"legacy"} sessionKey={identity||undefined} active={active&&!closed} ready={modelReady&&!ledgerBusy&&!busy} unresolved={unresolved} onRefresh={checkLedger} onSessionExpired={()=>{setModelReady(false);void checkLedger();}}/>
@@ -232,7 +261,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       <p className="terminal-title">==== NOTAGENT · {google?"Connect Identity":"Owner Access"} =======</p>
       <p className="my-4">OiOi! Hi, we are <span className="font-bold text-nota-green">Prof. NOTA!</span></p>
       <p className="mb-4">This AI-mediated conversation is available in the protected Preview.</p>
-      {phase==="checking"?<p>Checking session…</p>:google?<div className="flex max-w-md flex-col gap-2"><p>Connect your verified Google identity to converse with us. Google and Supabase process sign-in; IMPROMPTU records your account UUID, email, role, status, session identifiers and usage metadata for access, security and accounting. Sign out ends this session; it does not delete your account or usage records.</p><p>Preview privacy notice: <a className="text-nota-cyan underline" href="/privacy-preview.html" target="_blank" rel="noopener noreferrer">Read data use and retention information</a>.</p><label className="flex items-start gap-2"><input data-testid="p55-identity-ack" type="checkbox" checked={identityAcknowledged} onChange={e=>setIdentityAcknowledged(e.target.checked)} disabled={busy}/><span>I acknowledge the identity data notice and choose to connect with Google.</span></label><button type="button" disabled={busy||!identityAcknowledged} onClick={()=>void handle("google_start")} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Continue with Google</button></div>:<form onSubmit={submit} className="flex max-w-md flex-col gap-2">
+      {phase==="checking"?<p>Checking session…</p>:google?<div className="flex max-w-md flex-col gap-2"><p>Connect your verified Google identity to converse with us. Google and Supabase process sign-in; IMPROMPTU records your account UUID, email, role, status, session identifiers and usage metadata for access, security and accounting. Sign out ends this session; it does not delete your account or usage records.</p><p>Preview privacy notice: <a className="text-nota-cyan underline" href="/privacy-preview.html" target="_blank" rel="noopener noreferrer">Read data use and retention information</a>.</p><label className="flex items-start gap-2"><input data-testid="p55-identity-ack" type="checkbox" checked={identityAcknowledged} onChange={e=>setIdentityAcknowledged(e.target.checked)} disabled={busy}/><span>I acknowledge the protected Preview identity notice. Google and Supabase process sign-in; IMPROMPTU records account, session and usage metadata.</span></label><label className="flex items-start gap-2"><input data-testid="p55-terms-ack" type="checkbox" checked={termsAcknowledged} onChange={e=>setTermsAcknowledged(e.target.checked)} disabled={busy}/><span>I agree to protected Preview testing only. Use dummy or public data, no abuse or paid services. Public Terms of Service v1.0 are not effective.</span></label><button type="button" disabled={busy||!identityAcknowledged||!termsAcknowledged} onClick={()=>void handle("google_start")} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Continue with Google</button></div>:<form onSubmit={submit} className="flex max-w-md flex-col gap-2">
         <label htmlFor="pilot-owner-email" className="text-nota-yellow">Owner email</label>
         <input id="pilot-owner-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} className="rounded border border-nota-border bg-nota-black px-2 py-1 text-nota-gray"/>
         <button type="submit" disabled={busy} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Send Magic Link</button>

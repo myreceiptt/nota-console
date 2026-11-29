@@ -38,10 +38,10 @@ async function memberBudget(req,res){
  if(req.method!=="GET")return reply(res,405,{error:"method_not_allowed"});
  const [ledger,tokens,usage]=await Promise.all([readBudgetStatus(),readArkStatus(),p53Rpc("p53_usage",{p_uid:p.uid})]);
  if(!ledger||!tokens||!usage||!["input_tokens","output_tokens","reasoning_tokens","reserved_tokens","completed_requests","daily_requests"].every(k=>Number.isSafeInteger(usage[k])&&usage[k]>=0))return reply(res,503,{error:"ledger_unavailable",model_enabled:false});
- const dailyLimit=p.role==="owner"?74:47;
+ const dailyLimit=p.role==="owner"?74:3;
  if(usage.daily_limit!==dailyLimit||typeof usage.global_daily_available!=="boolean")return reply(res,503,{error:"ledger_unavailable",model_enabled:false});
- const ready=arkConfigured()&&ledger.admission_enabled&&tokens.reserved_tokens===0&&tokens.input_tokens+tokens.output_tokens+8192<=tokens.token_cap&&usage.daily_requests<dailyLimit&&usage.global_daily_available;
- return reply(res,200,{role:p.role,session_key:sessionKey(p),member_usage:usage,unresolved:tokens.reserved_tokens>0,model_enabled:ready,model:MODEL,billing_policy:"free_only_owner_attested",daily_limit:dailyLimit,...(p.role==="owner"?{ledger,tokens}:{})});
+ const ready=usage.policy_ready===true&&arkConfigured()&&ledger.admission_enabled&&tokens.reserved_tokens===0&&tokens.input_tokens+tokens.output_tokens+8192<=tokens.token_cap&&usage.daily_requests<dailyLimit&&usage.global_daily_available;
+ return reply(res,200,{role:p.role,session_key:sessionKey(p),member_usage:usage,policy_ready:usage.policy_ready===true,unresolved:tokens.reserved_tokens>0,model_enabled:ready,model:MODEL,billing_policy:"free_only_owner_attested",daily_limit:dailyLimit,...(p.role==="owner"?{ledger,tokens}:{})});
 }
 // Legacy Owner-only diagnostic remains unchanged while P5.3 is gated off.
 export default async function handler(req, res) {
