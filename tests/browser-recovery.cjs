@@ -224,7 +224,7 @@ async function main() {
             return new Response(new ReadableStream({start(controller){
               controller.enqueue(frame('meta',{context:{droppedPairs:0}}));
               controller.enqueue(frame('delta',{text:stop?'First fragment':out}));
-              const finish=()=>{if(stop)controller.enqueue(frame('delta',{text:'HIDDEN_LATE_FRAGMENT'}));controller.enqueue(frame('done',{usage:{input:100,output:20,reasoning:0},finish:'stop'}));controller.close();};
+              const finish=()=>{if(stop)controller.enqueue(frame('delta',{text:'HIDDEN_LATE_FRAGMENT'}));controller.enqueue(frame('done',{usage:{input:100,output:20,reasoning:0},finish:'stop',context:{references:[{title:'Canonical source fixture',url:'https://github.com/myreceiptt/nota-console',scope:'Fixture only'},{title:'Unsafe fixture',url:'javascript:alert(1)',scope:'Reject'}]}}));controller.close();};
               if(stop)setTimeout(finish,1200);else finish();
             }}),{headers:{'content-type':'text/event-stream'}});
           }
@@ -248,10 +248,13 @@ async function main() {
       }
       await prompt('Marker <img src=x onerror=alert(1)>');
       await completed(1);
+      assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-references] a").length'),1);
+      assert.equal(await evaluate('document.querySelector("[data-testid=notagent-references] a").href'),'https://github.com/myreceiptt/nota-console');
       assert.equal(await evaluate('document.querySelector("#notagent-input").value'),'');
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-user] img,[data-testid=notagent-answer] img").length'),0);
       await prompt('What marker?');await completed(2);
       assert.equal(await evaluate('window.__p52requests[1].history.length'),2);
+      assert.equal(await evaluate('JSON.stringify(window.__p52requests[1].history).includes("Canonical source fixture")'),false);
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-answer]").length'),2);
       await click('[data-testid=mode-console]');await click('[data-testid=mode-pilot]');
       await until(()=>evaluate('document.querySelectorAll("[data-testid=notagent-answer]").length===2'),'switch preserves transcript');
@@ -261,6 +264,7 @@ async function main() {
       await byText('Stop');
       await until(()=>evaluate('document.body.innerText.includes("Provider usage settled")'),'stop drains and settles');
       assert.equal(await evaluate('document.body.innerText.includes("HIDDEN_LATE_FRAGMENT")'),false);
+      assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-references]").length'),2);
       await prompt('After stop');await completed(4);
       assert.equal(await evaluate('window.__p52requests[3].history.length'),4);
       await byText('New Chat');

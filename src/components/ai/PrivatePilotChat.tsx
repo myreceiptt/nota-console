@@ -2,7 +2,15 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 
 type Props = { sessionKey?: string; active: boolean; ready: boolean; unresolved: boolean; onRefresh: () => Promise<void>; onSessionExpired: () => void };
 type Usage = { input: number; output: number; reasoning: number };
-type Turn = { id: number; prompt: string; answer: string; state: "pending"|"complete"|"incomplete"; usage?: Usage; context?: string };
+type CanonReference = { title: string; url: string; scope: string };
+function publicReferences(value: unknown): CanonReference[] {
+ if(!Array.isArray(value))return [];
+ return value.slice(0,12).filter((r):r is CanonReference=>{
+  if(!r||typeof r.title!=="string"||typeof r.url!=="string"||typeof r.scope!=="string"||r.title.length>160||r.url.length>2048||r.scope.length>600)return false;
+  try{const u=new URL(r.url);return u.protocol==="https:"&&!u.username&&!u.password&&(u.hostname==="github.com"||u.hostname==="endhonesa.com"||u.hostname.endsWith(".endhonesa.com"));}catch{return false;}
+ });
+}
+type Turn = { id: number; prompt: string; answer: string; state: "pending"|"complete"|"incomplete"; usage?: Usage; context?: string; references?: CanonReference[] };
 type Message = { role: "user"|"assistant"; content: string };
 const buttonClass="text-nota-yellow hover:text-nota-cyan focus-visible:outline focus-visible:outline-nota-cyan disabled:opacity-40 disabled:cursor-not-allowed";
 function PromptLine({children}:{children:React.ReactNode}) {
@@ -41,7 +49,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
   current.current=controller;stopDisplay.current=false;follow.current=true;
   setRunning(true);setStopped(false);setNotice("Connecting to Prof. NOTA…");
   setTurns(old=>[...old,{id,prompt,answer:"",state:"pending"}]);setMessage("");
-  let admitted=false,completed=false,answer="",usage:Usage|undefined,context="";
+  let admitted=false,completed=false,answer="",usage:Usage|undefined,context="",references:CanonReference[]=[];
   try{
    const response=await fetch("/api/ai/pilot",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(sessionKey?{"X-NOTA-Session":sessionKey}:{})},body:JSON.stringify({message:prompt,history}),signal:controller.signal});
    if(response.status===401){onSessionExpired();throw new Error("session_expired");}
@@ -63,7 +71,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
     if(event==="delta"&&typeof data.text==="string"&&!stopDisplay.current){answer+=data.text;patch(id,t=>({...t,answer}));}
     if(event==="done"){
      if(!data.usage||![data.usage.input,data.usage.output,data.usage.reasoning].every(Number.isSafeInteger))throw new Error("usage_unverified");
-     usage=data.usage;completed=true;
+     usage=data.usage;references=publicReferences(data.context?.references);completed=true;
      if(!stopDisplay.current)setNotice(data.finish==="length"?"Output limit reached. Usage recorded.":"Response complete. Usage recorded.");
     }
     if(event==="error")throw new Error(data.error||"stream_unavailable");
@@ -74,7 +82,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
     buffer+=decoder.decode();if(buffer.trim())line(buffer);
    }finally{await reader.cancel().catch(()=>{});}
    if(!completed)throw new Error("usage_unverified");
-   patch(id,t=>({...t,answer,usage,context,state:stopDisplay.current?"incomplete":"complete"}));
+   patch(id,t=>({...t,answer,usage,context,references:stopDisplay.current?[]:references,state:stopDisplay.current?"incomplete":"complete"}));
    if(stopDisplay.current)setNotice("Display stopped. Provider usage settled; incomplete turn excluded from context.");
   }catch(error){
    if(!mounted.current)return;
@@ -106,6 +114,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
     <div data-testid="notagent-user"><PromptLine>{t.prompt}</PromptLine></div>
     {t.context&&<p className="text-nota-yellow">{t.context}</p>}
     <div className="mt-1 whitespace-pre-wrap break-words" data-testid="notagent-answer"><span className="font-bold text-nota-green">Prof. NOTA</span>{": "}{t.answer|| (t.state==="pending"?"…":"")}</div>
+    {t.state==="complete"&&!!t.references?.length&&<div className="mt-2 text-xs text-nota-gray break-words" data-testid="notagent-references"><p>Canonical references used for context (not live verification):</p>{t.references.map(r=><p key={r.url}><a className="text-nota-cyan underline" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{" — "}{r.scope}</p>)}</div>}
     {t.state==="incomplete"&&<p className="text-nota-yellow">[Incomplete — excluded from context]</p>}
     {t.usage&&<p className="text-nota-gray text-xs">[{t.usage.input} input · {t.usage.output} output · {t.usage.input+t.usage.output} tokens]</p>}
    </div>)}
