@@ -44,7 +44,7 @@ begin
  for update of p,s;
  if not found then return false; end if;
  select count(*) into v_count from pilot_private.ark_usage where user_id=p_uid and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
- if v_role not in ('owner','member') or v_count >= case when v_role='owner' then 74 else 47 end then return false; end if;
+ if v_role not in ('owner','member') or v_count >= (case when v_role='owner' then 74 else 47 end) then return false; end if;
  if not public.p51r_ark_reserve(p_id) then return false; end if;
  update pilot_private.ark_usage set user_id=p_uid where id=p_id;
  return true;
