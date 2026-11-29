@@ -21,6 +21,8 @@ function PromptLine({children}:{children:React.ReactNode}) {
 }
 export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onRefresh,onSessionExpired}:Props) {
  const [message,setMessage]=useState("");
+ const [privacyAcknowledged,setPrivacyAcknowledged]=useState(false);
+ const requiresAcknowledgement=!!sessionKey;
  const [turns,setTurns]=useState<Turn[]>([]);
  const [notice,setNotice]=useState("");
  const [running,setRunning]=useState(false);
@@ -39,7 +41,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
  async function send(e?:FormEvent<HTMLFormElement>) {
   e?.preventDefault();
   const prompt=message.trim();
-  if(!active||!ready||current.current||!prompt||prompt.length>1000)return;
+  if(!active||!ready||(requiresAcknowledgement&&!privacyAcknowledged)||current.current||!prompt||prompt.length>1000)return;
   const pairs=turns.filter(t=>t.state==="complete"&&t.answer.trim()).slice(-6);
   const history:Message[]=pairs.flatMap(t=>[{role:"user" as const,content:t.prompt},{role:"assistant" as const,content:t.answer}]);
   let omitted=turns.filter(t=>t.state==="complete"&&t.answer.trim()).length-pairs.length;
@@ -51,7 +53,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
   setTurns(old=>[...old,{id,prompt,answer:"",state:"pending"}]);setMessage("");
   let admitted=false,completed=false,answer="",usage:Usage|undefined,context="",references:CanonReference[]=[];
   try{
-   const response=await fetch("/api/ai/pilot",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(sessionKey?{"X-NOTA-Session":sessionKey}:{})},body:JSON.stringify({message:prompt,history}),signal:controller.signal});
+   const response=await fetch("/api/ai/pilot",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(sessionKey?{"X-NOTA-Session":sessionKey,"X-NOTA-Privacy":"p55-preview-2026-11-29"}:{})},body:JSON.stringify({message:prompt,history}),signal:controller.signal});
    if(response.status===401){onSessionExpired();throw new Error("session_expired");}
    if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(typeof data.error==="string"?data.error:"request_unavailable");}
    admitted=true;
@@ -121,9 +123,10 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
   </div>
   <form onSubmit={send} className="shrink-0 border-t border-nota-border px-1 pt-1 pb-2">
    {notice&&<p role="status" className="text-nota-yellow text-xs break-words">{notice}</p>}
+   {requiresAcknowledgement&&<label className="flex items-start gap-2 pb-1 text-xs text-nota-gray"><input data-testid="p55-inference-ack" type="checkbox" checked={privacyAcknowledged} onChange={e=>setPrivacyAcknowledged(e.target.checked)} disabled={running}/><span>I acknowledge that my prompt and relevant chat context go to BytePlus ModelArk. No private data. <a className="text-nota-cyan underline" href="/privacy-preview.html" target="_blank" rel="noopener noreferrer">Privacy notice</a></span></label>}
    <PromptLine><textarea ref={input} id="notagent-input" aria-label="Your prompt" rows={2} maxLength={1000} value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={onKey} disabled={running} className="block w-full resize-none bg-transparent text-nota-gray outline-none focus-visible:ring-1 focus-visible:ring-nota-cyan" placeholder="Type your next prompt…"/></PromptLine>
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-1">
-    <button className={buttonClass} type="submit" disabled={!ready||running||!message.trim()}>Send</button>
+    <button className={buttonClass} type="submit" disabled={!ready||running||(requiresAcknowledgement&&!privacyAcknowledged)||!message.trim()}>Send</button>
     <button className={buttonClass} type="button" disabled={!running||stopped} onClick={()=>{stopDisplay.current=true;setStopped(true);setNotice("Display stopped. Waiting for provider usage settlement…");}}>Stop</button>
     <button className={buttonClass} type="button" disabled={running||unresolved} onClick={newChat}>New Chat</button>
     <span className="text-xs text-nota-gray">Enter · Shift+Enter: newline</span>

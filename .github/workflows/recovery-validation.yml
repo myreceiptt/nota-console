@@ -68,3 +68,7 @@ jobs:
         run: |
           VITE_P51R_PREVIEW_UI=true yarn build
           P52_BROWSER=1 node tests/browser-recovery.cjs
+
+      - name: P5.5 independent public HTTP evidence (read-only, no provider calls)
+        if: github.head_ref == 'feature/impromptu-p51r-deny-first-scaffold-20261122'
+        run: node scripts/p55-http-evidence.cjs

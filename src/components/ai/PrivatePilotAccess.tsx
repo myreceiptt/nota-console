@@ -47,6 +47,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
   const [closed,setClosed]=useState(false);
   const [phase, setPhase] = useState<Phase>("checking");
   const [email, setEmail] = useState("");
+  const [identityAcknowledged,setIdentityAcknowledged]=useState(false);
   const [google,setGoogle]=useState(false);
   const [role,setRole]=useState<"owner"|"member">("owner");
   const [identity,setIdentity]=useState("");
@@ -148,7 +149,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
   }, [active]);
 
   async function handle(action: "request_otp" | "logout" | "google_start") {
-    if (busy) return;
+    if (busy || (action==="google_start"&&!identityAcknowledged)) return;
     setBusy(true);
     setNotice("");
     try {
@@ -161,7 +162,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
         setLedger(null);setTokens(null);setModelReady(false);
         setLedgerNotice("");setIdentity("");setMemberUsage(null);setMembers(null);setUnresolved(true);
         setLedgerBusy(false);
-        setPhase("email");
+        setPhase("email");setIdentityAcknowledged(false);
       }
     } catch (error) {
       if (error instanceof Error && error.message === "email_rate_limited") {
@@ -231,7 +232,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       <p className="terminal-title">==== NOTAGENT · {google?"Connect Identity":"Owner Access"} =======</p>
       <p className="my-4">OiOi! Hi, we are <span className="font-bold text-nota-green">Prof. NOTA!</span></p>
       <p className="mb-4">This AI-mediated conversation is available in the protected Preview.</p>
-      {phase==="checking"?<p>Checking session…</p>:google?<div className="flex max-w-md flex-col gap-2"><p>Connect your verified Google identity to converse with us. We store minimal identity, session and usage data. Prompts are sent to BytePlus; no permanent chat history. Do not enter private data.</p><button type="button" disabled={busy} onClick={()=>void handle("google_start")} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Continue with Google</button></div>:<form onSubmit={submit} className="flex max-w-md flex-col gap-2">
+      {phase==="checking"?<p>Checking session…</p>:google?<div className="flex max-w-md flex-col gap-2"><p>Connect your verified Google identity to converse with us. Google and Supabase process sign-in; IMPROMPTU records your account UUID, email, role, status, session identifiers and usage metadata for access, security and accounting. Sign out ends this session; it does not delete your account or usage records.</p><p>Preview privacy notice: <a className="text-nota-cyan underline" href="/privacy-preview.html" target="_blank" rel="noopener noreferrer">Read data use and retention information</a>.</p><label className="flex items-start gap-2"><input data-testid="p55-identity-ack" type="checkbox" checked={identityAcknowledged} onChange={e=>setIdentityAcknowledged(e.target.checked)} disabled={busy}/><span>I acknowledge the identity data notice and choose to connect with Google.</span></label><button type="button" disabled={busy||!identityAcknowledged} onClick={()=>void handle("google_start")} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Continue with Google</button></div>:<form onSubmit={submit} className="flex max-w-md flex-col gap-2">
         <label htmlFor="pilot-owner-email" className="text-nota-yellow">Owner email</label>
         <input id="pilot-owner-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} className="rounded border border-nota-border bg-nota-black px-2 py-1 text-nota-gray"/>
         <button type="submit" disabled={busy} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Send Magic Link</button>
