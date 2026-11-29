@@ -1,5 +1,5 @@
 import { configured, verifiedOwner,sameOrigin } from "../../lib/ai/pilot-auth.mjs";
-import { p53Enabled,p53Branch,p53Principal,p53Rpc,sessionKey } from "../../lib/ai/p53-auth.mjs";
+import { p53Enabled,p53Branch,p53Principal,p53Rpc,sessionKey,p53Environment } from "../../lib/ai/p53-auth.mjs";
 import { readBudgetStatus, readArkStatus } from "../../lib/ai/pilot-budget.mjs";
 
 import { arkConfigured, MODEL } from "../../lib/ai/modelark.mjs";
@@ -45,9 +45,9 @@ async function memberBudget(req,res){
 }
 // Legacy Owner-only diagnostic remains unchanged while P5.3 is gated off.
 export default async function handler(req, res) {
-  if (process.env.VERCEL_ENV !== "preview") return reply(res, 503, { error: "pilot_not_enabled" });
+  if (!p53Environment()) return reply(res, 503, { error: "pilot_not_enabled" });
   if (p53Enabled()) {try{return await memberBudget(req,res);}catch{return reply(res,503,{error:"pilot_unavailable",model_enabled:false});}}
-  if (p53Branch()) return reply(res,503,{error:"pilot_not_enabled",model_enabled:false});
+  if (p53Branch() || process.env.VERCEL_ENV === "production") return reply(res,503,{error:"pilot_not_enabled",model_enabled:false});
   if (req.method !== "GET") return reply(res, 405, { error: "method_not_allowed" });
   if (!configured()) return reply(res, 503, { error: "pilot_auth_not_configured" });
   try {

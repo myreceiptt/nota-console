@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { configured, sameOrigin } from "../../lib/ai/pilot-auth.mjs";
 import { arkConfigured, validPrompt, runArk, PilotError, MODEL } from "../../lib/ai/modelark.mjs";
-import { p53Enabled,p53Principal,sessionKey } from "../../lib/ai/p53-auth.mjs";
+import { p53Enabled,p53Principal,sessionKey,p53Environment } from "../../lib/ai/p53-auth.mjs";
 import { buildContext } from "../../lib/ai/notagent-context.mjs";
 const MAX_BODY_BYTES=65536;
 function headers(res) {
@@ -28,7 +28,7 @@ async function readBody(req) {
  }catch{return null;}
 }
 export default async function handler(req,res) {
- if(process.env.VERCEL_ENV!=="preview")return reject(res,503,"pilot_not_enabled");
+ if(!p53Environment())return reject(res,503,"pilot_not_enabled");
  if(req.method!=="POST")return reject(res,405,"method_not_allowed");
  if(Number(req.headers["content-length"]||0)>MAX_BODY_BYTES)return reject(res,413,"payload_too_large");
  if(!arkConfigured()||!configured())return reject(res,503,"pilot_not_enabled");

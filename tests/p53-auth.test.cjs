@@ -9,7 +9,7 @@ const token=(uid,extra='old')=>'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringif
 const user=uid=>({id:uid,email:uid===OWNER?'owner@example.com':'member@example.com',email_confirmed_at:'2026-01-01T00:00:00Z',identities:[{provider:'google'}]});
 const profile=uid=>({user_id:uid,role:uid===OWNER?'owner':'member',expires_at:new Date(Date.now()+86400000).toISOString()});
 const cookies=(uid,extra='old')=>'__Host-nota_p53_access='+token(uid,extra)+'; __Host-nota_p53_refresh=mockRefreshToken123';
-const cfg={P53_INTERNAL_PILOT:'false',P53_INTERNAL_MEMBER_EMAILS:'',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch,P53_AUTH_ENABLED:'true',SUPABASE_URL:'https://example.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-publishable',SUPABASE_SERVICE_ROLE_KEY:'test-service',PILOT_OWNER_USER_ID:OWNER,PILOT_OWNER_EMAIL:'owner@example.com',P51R_ARK_FREE_ONLY:'true',ARK_API_KEY:'dummy-test-not-a-real-key'};
+const cfg={P53_PRODUCTION_AUTHORIZED:'false',P53_INTERNAL_PILOT:'false',P53_INTERNAL_MEMBER_EMAILS:'',VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch,P53_AUTH_ENABLED:'true',SUPABASE_URL:'https://example.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-publishable',SUPABASE_SERVICE_ROLE_KEY:'test-service',PILOT_OWNER_USER_ID:OWNER,PILOT_OWNER_EMAIL:'owner@example.com',P51R_ARK_FREE_ONLY:'true',ARK_API_KEY:'dummy-test-not-a-real-key'};
 async function withConfig(fn){const old=Object.fromEntries(Object.keys(cfg).map(k=>[k,process.env[k]])),fetch=global.fetch;Object.assign(process.env,cfg);try{await fn();}finally{global.fetch=fetch;for(const [k,v] of Object.entries(old)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}}
 function req(method='GET',body,extra={}){return {method,body,url:'/api/ai/pilot-session',headers:{host:new URL(origin).host,origin,'content-type':'application/json',...extra}};}
 function response(){return {statusCode:200,headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v;},end(v){this.body=v?JSON.parse(v):undefined;}};}
@@ -91,3 +91,5 @@ test('Transparency is protected Preview only, GET-only, and suppresses counts an
  process.env.P53_INTERNAL_MEMBER_EMAILS='other@example.com';r=response();await h(req('GET',undefined,{cookie:cookies(MEMBER)}),r);assert.equal(r.body.authenticated,false);
  uid=OWNER;r=response();await h(req('GET',undefined,{cookie:cookies(OWNER)}),r);assert.equal(r.body.role,'owner');
 }));
+
+test('Production compatibility requires explicit server authorization and internal mode on main',()=>withConfig(async()=>{const a=await auth;process.env.VERCEL_ENV='production';process.env.VERCEL_GIT_COMMIT_REF='main';assert.equal(a.p53Enabled(),false);process.env.P53_PRODUCTION_AUTHORIZED='true';assert.equal(a.p53Enabled(),false);process.env.P53_INTERNAL_PILOT='true';assert.equal(a.p53Enabled(),true);process.env.VERCEL_GIT_COMMIT_REF='other';assert.equal(a.p53Enabled(),false);}));

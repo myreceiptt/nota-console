@@ -3,7 +3,7 @@ import {
   isOwnerEmail, setSession, clearSession
 } from "../../lib/ai/pilot-auth.mjs";
 
-import { p53Enabled, p53Branch, handleP53 } from "../../lib/ai/p53-auth.mjs";
+import { p53Enabled, p53Branch, handleP53, p53Environment } from "../../lib/ai/p53-auth.mjs";
 
 const MAX_BODY = 8192; // Encrypted Supabase access JWT is accepted once, then stored in HttpOnly cookie.
 function answer(res, status, payload) {
@@ -39,9 +39,9 @@ async function input(req) {
 }
 
 export default async function handler(req, res) {
-  if (process.env.VERCEL_ENV !== "preview") return answer(res, 503, { error: "pilot_not_enabled" });
+  if (!p53Environment()) return answer(res, 503, { error: "pilot_not_enabled" });
   if (p53Enabled()) return handleP53(req,res,input);
-  if (p53Branch()) return answer(res,503,{error:"pilot_not_enabled"});
+  if (p53Branch() || process.env.VERCEL_ENV === "production") return answer(res,503,{error:"pilot_not_enabled"});
   if (!configured()) return answer(res, 503, { error: "pilot_auth_not_configured" });
   // Session status is a GET, all mutations POST and strictly same-origin.
   if (req.method === "GET") {
