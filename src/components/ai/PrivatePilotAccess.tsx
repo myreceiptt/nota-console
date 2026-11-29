@@ -9,7 +9,7 @@ type Phase = "checking" | "email" | "signed-in";
 type Payload = { authenticated?: boolean; status?: string; error?: string; google?: boolean; role?: "owner"|"member"; session_key?: string; url?: string };
 type Ledger = { admission_enabled: boolean; total_cap_microusd: number; daily_cap_microusd: number; spent_total_microusd: number; reserved_total_microusd: number };
 type TokenLedger = { token_cap: number; input_tokens: number; output_tokens: number; reasoning_tokens: number; reserved_tokens: number; completed_requests: number };
-type MemberUsage = { input_tokens: number; output_tokens: number; reasoning_tokens: number; reserved_tokens: number; completed_requests: number; daily_requests: number };
+type MemberUsage = { input_tokens: number; output_tokens: number; reasoning_tokens: number; reserved_tokens: number; completed_requests: number; daily_requests: number; daily_limit?: number; global_daily_available?: boolean };
 type Member = { user_id: string; email: string; status: "active"|"blocked"; created_at: string; usage: MemberUsage };
 const usd = (micros: number) => (micros / 1000000).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
 
@@ -211,7 +211,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
             <p>Input / output: {tokens.input_tokens} / {tokens.output_tokens} · Reserved: {tokens.reserved_tokens}</p>
             <p>Completed requests: {tokens.completed_requests}</p>
           </div>}
-          {memberUsage&&<div><p>Your input / output: {memberUsage.input_tokens} / {memberUsage.output_tokens}</p><p>Your requests today: {memberUsage.daily_requests}{role==="member"?" / 3":""} (UTC)</p><p>Completed: {memberUsage.completed_requests} · Reserved: {memberUsage.reserved_tokens}</p></div>}
+          {memberUsage&&<div><p>Your input / output: {memberUsage.input_tokens} / {memberUsage.output_tokens}</p><p>Your requests today: {memberUsage.daily_requests}{memberUsage.daily_limit!==undefined?" / "+memberUsage.daily_limit:""} (UTC)</p>{memberUsage.global_daily_available===false&&<p className="text-nota-yellow">Global daily request limit reached (UTC).</p>}<p>Completed: {memberUsage.completed_requests} · Reserved: {memberUsage.reserved_tokens}</p></div>}
           {google&&role==="owner"&&<details className="mt-1 border-t border-nota-border"><summary className="text-nota-cyan cursor-pointer">Owner access management</summary>
             <button type="button" disabled={adminBusy} onClick={()=>void manage({action:"list_members"})} className="text-nota-yellow mr-3">Load Members</button>
             {ledger&&<button type="button" disabled={adminBusy} onClick={()=>{if(window.confirm(ledger.admission_enabled?"Pause all AI access?":"Resume AI within existing free-only caps?"))void manage({action:"set_admission",enabled:!ledger.admission_enabled});}} className="text-nota-yellow">{ledger.admission_enabled?"Pause AI":"Resume AI"}</button>}

@@ -293,7 +293,7 @@ async function main() {
           }
           if(url==='/api/ai/pilot-budget'){
             if(!window.__p53active)return Response.json({error:'session_required'},{status:401});
-            return Response.json({role:'member',session_key:'member-session',member_usage:{input_tokens:123,output_tokens:20,reasoning_tokens:0,reserved_tokens:0,completed_requests:1,daily_requests:1},unresolved:false,model_enabled:true});
+            return Response.json({role:'member',session_key:'member-session',member_usage:{input_tokens:123,output_tokens:20,reasoning_tokens:0,reserved_tokens:0,completed_requests:1,daily_requests:1,daily_limit:47,global_daily_available:true},daily_limit:47,unresolved:false,model_enabled:true});
           }
           return prior(url,opt);
         };
@@ -306,7 +306,7 @@ async function main() {
       await until(()=>evaluate('document.body.innerText.includes("Identity connected.") && !!document.querySelector("#notagent-input")'),'P5.3 member terminal');
       await evaluate('document.querySelector("[data-testid=pilot-budget-status]").open=true');
       assert.equal(await evaluate('document.body.innerText.includes("Owner access management")||document.body.innerText.includes("Nominal USD cap")'),false);
-      assert.ok(await evaluate('document.body.innerText.includes("Your requests today: 1 / 3")'));
+      assert.ok(await evaluate('document.body.innerText.includes("Your requests today: 1 / 47")'));
       await evaluate('window.__p53active=false');
       await byText('Check budget ledger');
       await until(()=>evaluate('window.__p53refresh===1 && document.body.innerText.includes("Budget ledger verified.")'),'P5.3 automatic refresh');
