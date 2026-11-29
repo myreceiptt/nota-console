@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { configured, sameOrigin, verifiedOwner } from "../../lib/ai/pilot-auth.mjs";
+import { configured, sameOrigin } from "../../lib/ai/pilot-auth.mjs";
 import { arkConfigured, validPrompt, runArk, PilotError, MODEL } from "../../lib/ai/modelark.mjs";
 import { p53Enabled,p53Principal,sessionKey } from "../../lib/ai/p53-auth.mjs";
 import { buildContext } from "../../lib/ai/notagent-context.mjs";
@@ -36,12 +36,13 @@ export default async function handler(req,res) {
  if(!/^application\/json(?:\s*;|\s*$)/i.test(req.headers["content-type"]||""))return reject(res,415,"json_required");
  let principal;
  try{
-  if(p53Enabled()){
+  if(!p53Enabled())return reject(res,503,"pilot_not_enabled");
+  {
    principal=await p53Principal(req);
    if(!principal||req.headers["x-nota-session"]!==sessionKey(principal))return reject(res,401,"session_required");
    // Explicit versioned acknowledgment is required before any reservation or provider call.
    if(req.headers["x-nota-privacy"]!=="p55-preview-2026-11-29")return reject(res,428,"privacy_acknowledgement_required");
-  }else if(!await verifiedOwner(req))return reject(res,401,"owner_session_required");
+  }
  }catch{return reject(res,503,"auth_unavailable");}
  const body=await readBody(req);
  if(!body||typeof body!=="object"||Array.isArray(body)||!Object.keys(body).every(k=>k==="message"||k==="history")||!validPrompt(body.message)||!buildContext(body.message,body.history))return reject(res,400,"invalid_message");

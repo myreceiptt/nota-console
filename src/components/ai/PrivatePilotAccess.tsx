@@ -56,6 +56,8 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
   const [google,setGoogle]=useState(false);
   const [role,setRole]=useState<"owner"|"member">("owner");
   const [identity,setIdentity]=useState("");
+  const currentIdentity=useRef("");currentIdentity.current=identity;
+  const policySequence=useRef(0);
   const [memberUsage,setMemberUsage]=useState<MemberUsage|null>(null);
   const [unresolved,setUnresolved]=useState(true);
   const [members,setMembers]=useState<Member[]|null>(null);
@@ -182,17 +184,20 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
 
   const loadPolicy=useCallback(async(action?: "accept_ai"|"withdraw_ai")=>{
     if(!identity||!google)return;
+    const sequence=++policySequence.current;
+    const current=()=>policySequence.current===sequence&&currentIdentity.current===identity;
     setPolicyBusy(true);setPolicyNotice("");
     try{
       const response=await fetch("/api/ai/pilot-policy",{method:action?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{"X-NOTA-Session":identity,...(action?{"Content-Type":"application/json"}:{})},...(action?{body:JSON.stringify({action})}:{})});
       const data=await response.json();
       if(!response.ok||data.version!=="p55-protected-test-v1"||!Array.isArray(data.receipts))throw Error("policy_unavailable");
+      if(!current())return;
       setPolicy(data);
       if(action){setPolicyNotice("Preview agreement recorded. No public legal policy is effective.");await checkLedger();}
-    }catch{setPolicy(null);setPolicyNotice("Preview agreement unavailable. No new access granted.");}
-    finally{setPolicyBusy(false);}
+    }catch{if(current()){setPolicy(null);setPolicyNotice("Preview agreement unavailable. No new access granted.");}}
+    finally{if(current())setPolicyBusy(false);}
   },[identity,google,checkLedger]);
-  useEffect(()=>{if(phase==="signed-in"&&identity&&google)void loadPolicy();else setPolicy(null);},[phase,identity,google,loadPolicy]);
+  useEffect(()=>{if(phase==="signed-in"&&identity&&google)void loadPolicy();else setPolicy(null);return()=>{policySequence.current++;};},[phase,identity,google,loadPolicy]);
   async function manage(body:Record<string,string|boolean>){
     if(adminBusy||role!=="owner"||!google)return;
     setAdminBusy(true);setAdminNotice("");
@@ -233,7 +238,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
           {memberUsage&&<div><p>Your input / output: {memberUsage.input_tokens} / {memberUsage.output_tokens}</p><p>Your requests today: {memberUsage.daily_requests}{memberUsage.daily_limit!==undefined?" / "+memberUsage.daily_limit:""} (UTC)</p>{memberUsage.global_daily_available===false&&<p className="text-nota-yellow">Global daily request limit reached (UTC).</p>}<p>Completed: {memberUsage.completed_requests} · Reserved: {memberUsage.reserved_tokens}</p></div>}
           {google&&role==="owner"&&<details className="mt-1 border-t border-nota-border"><summary className="text-nota-cyan cursor-pointer">Owner access management</summary>
             <button type="button" disabled={adminBusy} onClick={()=>void manage({action:"list_members"})} className="text-nota-yellow mr-3">Load Members</button>
-            {ledger&&<button type="button" disabled={adminBusy} onClick={()=>{if(window.confirm(ledger.admission_enabled?"Pause all AI access?":"Resume AI within existing free-only caps?"))void manage({action:"set_admission",enabled:!ledger.admission_enabled});}} className="text-nota-yellow">{ledger.admission_enabled?"Pause AI":"Resume AI"}</button>}
+            {ledger&&<button type="button" disabled={adminBusy} onClick={()=>{if(window.confirm(ledger.admission_enabled?"Pause all AI access?":"Resume budget admission within free-only caps? The P5.5 eligibility and policy gate remains independent."))void manage({action:"set_admission",enabled:!ledger.admission_enabled});}} className="text-nota-yellow">{ledger.admission_enabled?"Pause AI":"Resume AI"}</button>}
             {adminNotice&&<p role="status">{adminNotice}</p>}
             {members?.map(m=><div key={m.user_id} className="flex flex-wrap gap-2"><span className="break-all">{m.email} · {m.status} · {m.usage.daily_requests} today</span><button type="button" disabled={adminBusy} onClick={()=>void manage({action:"set_member",user_id:m.user_id,status:m.status==="active"?"blocked":"active"})} className="text-nota-yellow">{m.status==="active"?"Block":"Unblock"}</button></div>)}
             {members?.length===0&&<p>No Members.</p>}

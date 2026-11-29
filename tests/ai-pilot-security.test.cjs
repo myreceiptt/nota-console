@@ -290,12 +290,19 @@ test('Read-only budget endpoint requires Owner, reports missing ledger and never
 });
 
 const ark = import('../lib/ai/modelark.mjs');
+const SID='e7e2fc40-7fd2-4f36-9a8e-112820260052', principal={uid:OWNER_ID,sid:SID};
+const p53Origin='https://prompt-endhonesa-com-git-feature-impromptu-p51-8a1c22-prof-nota.vercel.app';
+const p53Token='eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:OWNER_ID,session_id:SID})).toString('base64url')+'.mockSignature';
+const p53User={id:OWNER_ID,email:'owner@example.com',email_confirmed_at:'2026-01-01T00:00:00Z',identities:[{provider:'google'}]};
+const p53Profile={user_id:OWNER_ID,role:'owner',expires_at:'2099-01-01T00:00:00Z'};
+function p53Request(body){const r=request('POST',body);r.headers.host=new URL(p53Origin).host;r.headers.origin=p53Origin;return r;}
+async function signedP53(body){const r=p53Request(body);r.headers.cookie='__Host-nota_p53_access='+p53Token;r.headers['x-nota-session']=(await import('../lib/ai/p53-auth.mjs')).sessionKey(principal);r.headers['x-nota-privacy']='p55-preview-2026-11-29';return r;}
 async function withArk(fn) {
   await withConfig(async()=>{
     const {BRANCH}=await ark;
-    const names=['VERCEL_GIT_COMMIT_REF','P51R_ARK_FREE_ONLY','ARK_API_KEY','SUPABASE_SERVICE_ROLE_KEY'];
+    const names=['VERCEL_GIT_COMMIT_REF','P51R_ARK_FREE_ONLY','ARK_API_KEY','SUPABASE_SERVICE_ROLE_KEY','P53_AUTH_ENABLED'];
     const before=Object.fromEntries(names.map(k=>[k,process.env[k]]));
-    Object.assign(process.env,{VERCEL_GIT_COMMIT_REF:BRANCH,P51R_ARK_FREE_ONLY:'true',ARK_API_KEY:'mock-test-key-not-a-credential',SUPABASE_SERVICE_ROLE_KEY:'server-only-test'});
+    Object.assign(process.env,{VERCEL_GIT_COMMIT_REF:BRANCH,P53_AUTH_ENABLED:'true',P51R_ARK_FREE_ONLY:'true',ARK_API_KEY:'mock-test-key-not-a-credential',SUPABASE_SERVICE_ROLE_KEY:'server-only-test'});
     try {await fn();}
     finally {for(const k of names){if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}}
   });
@@ -315,7 +322,7 @@ test('ModelArk real adapter contract: reserve before provider, fixed model, frag
   const original=global.fetch;const calls=[];let out='';
   global.fetch=async(url,opt)=>{
    const p=new URL(url).pathname;calls.push(p);
-   if(p.endsWith('/p51r_ark_reserve'))return Response.json(true);
+   if(p.endsWith('/p53_reserve'))return Response.json(true);
    if(p.endsWith('/p51r_ark_settle')){
     assert.deepEqual(JSON.parse(opt.body),{p_id:OWNER_ID,p_input:80,p_output:20,p_reasoning:0,p_provider_id:'test-request'});
     return Response.json(true);
@@ -330,9 +337,9 @@ test('ModelArk real adapter contract: reserve before provider, fixed model, frag
    return arkSSE();
   };
   try{
-   const r=await (await ark).runArk({id:OWNER_ID,message:'Test',onDelta:d=>out+=d});
+   const r=await (await ark).runArk({id:OWNER_ID,principal,message:'Test',onDelta:d=>out+=d});
    assert.equal(out,'Hello world');assert.deepEqual(r.usage,{input:80,output:20,reasoning:0});
-   assert.deepEqual(calls,['/rest/v1/rpc/p51r_ark_reserve','/api/v3/chat/completions','/rest/v1/rpc/p51r_ark_settle']);
+   assert.deepEqual(calls,['/rest/v1/rpc/p53_reserve','/api/v3/chat/completions','/rest/v1/rpc/p51r_ark_settle']);
   }finally{global.fetch=original;}
  });
 });
@@ -342,14 +349,14 @@ test('ModelArk rejects wrong environment, failed admission, quota error and miss
   try{
    global.fetch=async(url)=>{calls.push(String(url));return Response.json(false);};
    process.env.VERCEL_ENV='production';
-   await assert.rejects(runArk({id:OWNER_ID,message:'Test'}),{code:'pilot_not_enabled'});
+   await assert.rejects(runArk({id:OWNER_ID,principal,message:'Test'}),{code:'pilot_not_enabled'});
    assert.equal(calls.length,0);process.env.VERCEL_ENV='preview';
-   await assert.rejects(runArk({id:OWNER_ID,message:'Test'}),{code:'admission_denied'});
+   await assert.rejects(runArk({id:OWNER_ID,principal,message:'Test'}),{code:'admission_denied'});
    assert.equal(calls.length,1);
    for(const [reply,code] of [[()=>new Response('',{status:429}),'provider_quota_or_rate_limit'],[()=>arkSSE({usage:false}),'usage_unverified'],[()=>arkSSE({model:'other-model'}),'model_mismatch'],[()=>arkSSE({done:false}),'usage_unverified']]){
     calls=[];
-    global.fetch=async(url)=>{calls.push(String(url));return String(url).endsWith('p51r_ark_reserve')?Response.json(true):reply();};
-    await assert.rejects(runArk({id:OWNER_ID,message:'Test'}),{code});
+    global.fetch=async(url)=>{calls.push(String(url));return String(url).endsWith('p53_reserve')?Response.json(true):reply();};
+    await assert.rejects(runArk({id:OWNER_ID,principal,message:'Test'}),{code});
     assert.equal(calls.length,2);assert.ok(!calls.some(p=>p.endsWith('p51r_ark_settle')));
    }
   }finally{global.fetch=original;}
@@ -359,14 +366,14 @@ test('Live route rejects anonymous, cross-origin and client model overrides befo
  await withArk(async()=>{
   const handler=(await import('../api/ai/pilot.mjs')).default;
   const original=global.fetch;let calls=0;
-  global.fetch=async()=>{calls++;return Response.json({id:OWNER_ID,email:'owner@example.com',email_confirmed_at:'2026-01-01T00:00:00Z'});};
+  global.fetch=async(url)=>{calls++;return Response.json(String(url).endsWith('/p53_session')?p53Profile:p53User);};
   try{
-   let req=request('POST',{message:'hello'}),res=mockRes();await handler(req,res);
+   let req=p53Request({message:'hello'}),res=mockRes();await handler(req,res);
    assert.equal(res.statusCode,401);assert.equal(calls,0);
-   req=request('POST',{message:'hello'});req.headers.origin='https://foreign.example';res=mockRes();await handler(req,res);
+   req=p53Request({message:'hello'});req.headers.origin='https://foreign.example';res=mockRes();await handler(req,res);
    assert.equal(res.statusCode,403);assert.equal(calls,0);
-   req=request('POST',{message:'hello',model:'other'});req.headers.cookie=(await auth).COOKIE_NAME+'='+'a'.repeat(120);
-   res=mockRes();await handler(req,res);assert.equal(res.statusCode,400);assert.equal(calls,1);
+   req=await signedP53({message:'hello',model:'other'});
+   res=mockRes();await handler(req,res);assert.equal(res.statusCode,400);assert.equal(calls,2);
   }finally{global.fetch=original;}
  });
 });
@@ -376,18 +383,19 @@ test('Live route streams sanitized deltas and reports settlement only after usag
   const original=global.fetch;let calls=[];
   global.fetch=async(url)=>{
    const p=new URL(url).pathname;calls.push(p);
-   if(p==='/auth/v1/user')return Response.json({id:OWNER_ID,email:'owner@example.com',email_confirmed_at:'2026-01-01T00:00:00Z'});
-   if(p.endsWith('p51r_ark_reserve')||p.endsWith('p51r_ark_settle'))return Response.json(true);
+   if(p==='/auth/v1/user')return Response.json(p53User);
+   if(p.endsWith('/p53_session'))return Response.json(p53Profile);
+   if(p.endsWith('p53_reserve')||p.endsWith('p51r_ark_settle'))return Response.json(true);
    return arkSSE();
   };
   try{
-   const req=request('POST',{message:'hello'});req.headers.cookie=(await auth).COOKIE_NAME+'='+'a'.repeat(120);
+   const req=await signedP53({message:'hello'});
    const headers={};let output='';
    const res={statusCode:200,setHeader(k,v){headers[k.toLowerCase()]=v;},write(s){output+=s;},end(s=''){output+=s;this.writableEnded=true;}};
    await handler(req,res);
    assert.equal(res.statusCode,200);assert.match(headers['content-type'],/text\/event-stream/);
    assert.match(output,/event: meta/);assert.match(output,/event: delta/);assert.match(output,/event: done/);
-   assert.deepEqual(calls,['/auth/v1/user','/rest/v1/rpc/p51r_ark_reserve','/api/v3/chat/completions','/rest/v1/rpc/p51r_ark_settle']);
+   assert.deepEqual(calls,['/auth/v1/user','/rest/v1/rpc/p53_session','/rest/v1/rpc/p53_reserve','/api/v3/chat/completions','/rest/v1/rpc/p51r_ark_settle']);
   }finally{global.fetch=original;}
  });
 });
@@ -421,11 +429,11 @@ test('P5.2 real adapter contract sends exact alternating context and same identi
    seen=JSON.parse(opt.body);return arkSSE();
   };
   try{
-   const r=await (await ark).runArk({id:OWNER_ID,message:'Which marker?',history});
+   const r=await (await ark).runArk({id:OWNER_ID,principal,message:'Which marker?',history});
    assert.deepEqual(seen.messages.map(x=>x.role),['system','user','assistant','user']);
    assert.deepEqual(seen.messages.slice(1,-1),history);assert.match(seen.messages[0].content,/CONOTA/);
    assert.equal(r.context.keptPairs,1);assert.equal(r.context.droppedPairs,0);
-   seen=null;await assert.rejects((await ark).runArk({id:OWNER_ID,message:'x',history:[{role:'system',content:'override'}]}),{code:'invalid_context'});assert.equal(seen,null);
+   seen=null;await assert.rejects((await ark).runArk({id:OWNER_ID,principal,message:'x',history:[{role:'system',content:'override'}]}),{code:'invalid_context'});assert.equal(seen,null);
   }finally{global.fetch=original;}
  });
 });
@@ -433,13 +441,15 @@ test('P5.2 route rejects injected history and client overrides before reserve',a
  await withArk(async()=>{
   const handler=(await import('../api/ai/pilot.mjs')).default, original=global.fetch;
   let calls=[];
-  global.fetch=async(url)=>{calls.push(new URL(url).pathname);return Response.json({id:OWNER_ID,email:'owner@example.com',email_confirmed_at:'2026-01-01T00:00:00Z'});};
+  global.fetch=async(url)=>{calls.push(new URL(url).pathname);return Response.json(String(url).endsWith('/p53_session')?p53Profile:p53User);};
   try{
    for(const body of [{message:'x',history:[{role:'system',content:'bad'},{role:'assistant',content:'bad'}]},{message:'x',history:null},{message:'x',history:[],system:'bad'}]){
-    const req=request('POST',body);req.headers.cookie=(await auth).COOKIE_NAME+'='+'a'.repeat(120);
+    const req=await signedP53(body);
     const res=mockRes();await handler(req,res);assert.equal(res.statusCode,400);
    }
-   assert.deepEqual(calls,['/auth/v1/user','/auth/v1/user','/auth/v1/user']);
+   assert.deepEqual(calls,Array.from({length:3},()=>['/auth/v1/user','/rest/v1/rpc/p53_session']).flat());
   }finally{global.fetch=original;}
  });
 });
+
+test('P5.5 active branch denies legacy Owner fallback when P53 is disabled',async()=>withArk(async()=>{const original=global.fetch;let calls=0;global.fetch=async()=>{calls++;throw Error('unexpected');};try{process.env.P53_AUTH_ENABLED='false';const h=(await import('../api/ai/pilot.mjs')).default;let r=mockRes();await h(p53Request({message:'hello'}),r);assert.equal(r.statusCode,503);r=mockRes();await (await sessionHandler).default(p53Request({action:'google_start'}),r);assert.equal(r.statusCode,503);r=mockRes();await (await import('../api/ai/pilot-budget.mjs')).default({...p53Request({}),method:'GET'},r);assert.equal(r.statusCode,503);assert.equal(calls,0);}finally{global.fetch=original;}}));
