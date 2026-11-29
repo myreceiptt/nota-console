@@ -349,11 +349,15 @@ async function main() {
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const original=window.fetch;window.fetch=async(u,o)=>u==='/api/ai/pilot-transparency'?Response.json({snapshot_day:'2026-11-29',model:'Dola-Seed-2.0-mini 260428',canonical_version:'v1.0',policy_version:'v1.0',policy_effective:false,counts_suppressed:true}):original(u,o);})()`});
       for(const route of ['privacy','terms','transparency']){
         await send('Page.navigate',{url:url+route});
-        await until(()=>evaluate('!!document.querySelector("[data-testid=p55-review-page]")&&document.body.innerText.includes("NOT EFFECTIVE")'),'P5.5 '+route+' review page');
+        const heading={privacy:'Privacy Policy',terms:'Terms of Service',transparency:'Public Transparency Receipt'}[route];
+        await until(()=>evaluate('location.pathname==='+JSON.stringify('/'+route)+'&&document.querySelector("[data-testid=p55-review-page] h1")?.textContent.trim()==='+JSON.stringify(heading)+'&&document.body.innerText.includes("NOT EFFECTIVE")'),'P5.5 '+route+' review page');
         if(route==='transparency')await until(()=>evaluate('document.body.innerText.includes("Suppressed — privacy threshold pending")'),'P5.5 transparency suppression');
         assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
       }
-      await healthy('P5.5 narrow protected review routes and suppressed daily receipt');
+      await delay(200);
+      assert.equal(await evaluate('!!document.querySelector("main[data-testid=p55-review-page]")'),true,'P5.5 review page: blank page');
+      assert.deepEqual(errors,[],'P5.5 review page: JS exception');
+      console.log('PASS: P5.5 narrow protected review routes and suppressed daily receipt');
       return;
     }
 
