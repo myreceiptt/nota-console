@@ -20,7 +20,7 @@ export default function ModeShell() {
   return (
     <div className="relative h-full w-full" data-testid="impromptu-mode-shell">
       <nav
-        className="absolute bottom-full left-0 z-10 mb-2 flex items-center gap-2"
+        className="absolute bottom-full left-0 z-10 mb-2 flex flex-wrap items-center gap-2"
         role="group"
         aria-label="IMPROMPTU interface mode"
       >
@@ -70,6 +70,7 @@ export default function ModeShell() {
             ? "rounded-md border border-nota-cyan bg-nota-black px-3 py-1.5 font-nota text-xs font-bold text-nota-cyan"
             : "rounded-md border border-nota-border bg-nota-black/[.75] px-3 py-1.5 font-nota text-xs font-bold text-nota-white hover:border-nota-cyan"}
         >NOTAGENT</button>}
+        {pilotVisible&&<div className="flex flex-wrap gap-2 text-[.65rem] font-nota text-nota-cyan"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/transparency">Transparency</a></div>}
       </nav>
 
       <div

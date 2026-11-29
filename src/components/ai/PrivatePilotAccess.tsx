@@ -244,7 +244,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
         </details>
         <p className="pb-1">AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.</p>
         {google&&<details className="pb-1" data-testid="p55-policy-panel"><summary className="cursor-pointer text-nota-cyan">Preview policy &amp; agreements</summary>
-          <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are Preview test acknowledgements only.</p>
+          <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are Preview test acknowledgements only.</p><p>Account deletion is locked for real accounts during Preview. Verified reauthentication and secure receipt delivery require further validation. No deletion has been requested or executed by this panel.</p>
           {policyReady===false&&<p className="text-nota-yellow" role="status">Inference locked pending verified eligibility and release prerequisites.</p>}
           {policy&&<><p>Eligibility: {policy.eligibility_verified?"Verified":"Not verified"} · Identity agreements: {policy.identity_agreements?"Recorded":"Sign out and reconnect"} · AI test consent: {policy.ai_consent?"Accepted":"Not accepted"}</p>
           <p>I agree to send my prompts and relevant context to BytePlus ModelArk for protected Preview testing only. Provider safety logs and international processing may apply; no private data. I can withdraw this agreement.</p>
