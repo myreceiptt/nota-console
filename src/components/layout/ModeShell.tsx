@@ -3,6 +3,7 @@ import TerminalContainer from "../terminal/TerminalContainer";
 import MockChat from "../ai/MockChat";
 import FoundationSandbox from "../ai/FoundationSandbox";
 import PrivatePilotAccess from "../ai/PrivatePilotAccess";
+import { policyRouteCommand } from "../../const/policy-commands";
 
 // The authorized internal release enables the two-tab interface at build time.
 const pilotVisible = import.meta.env.VITE_P51R_PREVIEW_UI === "true";
@@ -10,7 +11,8 @@ const pilotVisible = import.meta.env.VITE_P51R_PREVIEW_UI === "true";
 type Mode = "console" | "ai" | "foundation" | "pilot";
 
 export default function ModeShell() {
-  const [mode, setMode] = useState<Mode>(() => pilotVisible && (/(?:^#|&)access_token=/.test(window.location.hash)||new URLSearchParams(window.location.search).get("notagent")==="1") ? "pilot" : "console");
+  const initialPolicyCommand=policyRouteCommand(window.location.pathname);
+  const [mode, setMode] = useState<Mode>(() => !initialPolicyCommand && pilotVisible && (/(?:^#|&)access_token=/.test(window.location.hash)||new URLSearchParams(window.location.search).get("notagent")==="1") ? "pilot" : "console");
   const consoleFocusRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,7 +72,6 @@ export default function ModeShell() {
             ? "rounded-md border border-nota-cyan bg-nota-black px-3 py-1.5 font-nota text-xs font-bold text-nota-cyan"
             : "rounded-md border border-nota-border bg-nota-black/[.75] px-3 py-1.5 font-nota text-xs font-bold text-nota-white hover:border-nota-cyan"}
         >NOTAGENT</button>}
-        {pilotVisible&&<div className="flex flex-wrap gap-2 text-[.65rem] font-nota text-nota-cyan"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/transparency">Transparency</a></div>}
       </nav>
 
       <div
@@ -80,7 +81,7 @@ export default function ModeShell() {
         aria-hidden={mode !== "console"}
         data-testid="console-mode-panel"
       >
-        <TerminalContainer active={mode === "console"} />
+        <TerminalContainer active={mode === "console"} initialPolicyCommand={initialPolicyCommand} />
       </div>
       <div
         className={mode === "ai" ? "h-full w-full" : "hidden"}
