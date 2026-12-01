@@ -49,7 +49,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
   while(new TextEncoder().encode(JSON.stringify({message:prompt,history})).length>60000&&history.length){history.splice(0,2);omitted++;}
   const controller=new AbortController(),id=++serial.current;
   current.current=controller;stopDisplay.current=false;follow.current=true;
-  setRunning(true);setStopped(false);setNotice("Connecting to Prof. NOTA…");
+  setRunning(true);setStopped(false);setNotice("We are thinking…");
   setTurns(old=>[...old,{id,prompt,answer:"",state:"pending"}]);setMessage("");
   let admitted=false,completed=false,answer="",usage:Usage|undefined,context="",references:CanonReference[]=[];
   try{
@@ -105,9 +105,9 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
   if((turns.length||message)&&!window.confirm("Clear this conversation and its context? Token usage is retained."))return;
   setTurns([]);setMessage("");setNotice("");follow.current=true;input.current?.focus();
  }
- return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="NOTAGENT conversation">
+ return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Conversation with Prof. NOTA">
   <div ref={scroll} onScroll={()=>{const el=scroll.current;if(el)follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<40;}} className="min-h-0 flex-1 overflow-y-auto terminal-scrollbar px-1 pt-1 pb-2 text-nota-blue text-sm" data-testid="notagent-transcript">
-   <p className="terminal-title">==== Welcome to NOTAGENT =======</p>
+   <p className="terminal-title">==== Message of The Day !!!! =======</p>
    <p className="my-4">OiOi! Hi, we are <span className="font-bold text-nota-green">Prof. NOTA!</span></p>
    <p className="mb-4">We exist in the <span className="font-bold text-nota-red">0101 Universe</span>. Here, we can have a conversation beyond our predefined command prompts.</p>
    <p className="mb-4">What would you like to talk about?</p>

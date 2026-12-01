@@ -237,6 +237,8 @@ async function main() {
       await click('[data-testid=mode-pilot]');
       await until(()=>evaluate('document.activeElement?.id==="notagent-input" && document.body.innerText.includes("CONNECTED")'),'NOTAGENT signed-in fixture');
       assert.deepEqual(await evaluate(styles('[data-testid=notagent-terminal]')),consoleStyle);
+      assert.equal(await evaluate('document.querySelector("[data-testid=notagent-transcript]").innerText.includes("Message of The Day")'),true);
+      assert.equal(await evaluate('document.querySelector("[data-testid=notagent-transcript]").innerText.includes("Welcome to NOTAGENT")'),false);
       async function prompt(value){
         await evaluate('document.querySelector("#notagent-input").focus()');
         await send('Input.insertText',{text:value});

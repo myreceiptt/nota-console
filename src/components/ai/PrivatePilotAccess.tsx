@@ -215,7 +215,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
     void handle("request_otp");
   }
 
-  return <section aria-label="NOTAGENT terminal" data-testid="notagent-terminal" className={`rounded-md w-full h-full bg-nota-gray-dark/[.96] border border-solid border-nota-border font-nota text-sm shadow-terminal flex flex-col overflow-hidden cursor-default resize transition-all duration-100 ${closed?"scale-0 opacity-0":"scale-100 opacity-100"}`}>
+  return <section aria-label="Prof. NOTA conversation terminal" data-testid="notagent-terminal" className={`rounded-md w-full h-full bg-nota-gray-dark/[.96] border border-solid border-nota-border font-nota text-sm shadow-terminal flex flex-col overflow-hidden cursor-default resize transition-all duration-100 ${closed?"scale-0 opacity-0":"scale-100 opacity-100"}`}>
     <TerminalTitle closeTerminal={()=>setClosed(true)} />
     {phase === "signed-in" ? <>
       <div className="shrink-0 px-1 pt-1 text-nota-gray text-xs border-b border-nota-border">
@@ -264,9 +264,9 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       </div>
       <PrivatePilotChat key={identity||"legacy"} sessionKey={identity||undefined} active={active&&!closed} ready={modelReady&&!ledgerBusy&&!busy} unresolved={unresolved} onRefresh={checkLedger} onSessionExpired={()=>{setModelReady(false);void checkLedger();}}/>
     </> : <div className="min-h-0 flex-1 overflow-y-auto terminal-scrollbar px-1 pt-1 pb-2 text-nota-blue">
-      <p className="terminal-title">==== NOTAGENT · {google?"Connect Identity":"Owner Access"} =======</p>
+      <p className="terminal-title">==== {google?"Connect Your Identity":"Owner Access"} =======</p>
       <p className="my-4">OiOi! Hi, we are <span className="font-bold text-nota-green">Prof. NOTA!</span></p>
-      <p className="mb-4">This AI-mediated conversation is available only to authorized Prof. NOTA Inc. internal users.</p>
+      <p className="mb-4">Here, we can converse using artificial intelligence. Access is limited to authorized Prof. NOTA Inc. internal users.</p>
       {phase==="checking"?<p>Checking session…</p>:google?<div className="flex max-w-md flex-col gap-2"><p>Connect your verified Google identity to converse with us. Google and Supabase process sign-in; IMPROMPTU records your account UUID, email, role, status, session identifiers and usage metadata for access, security and accounting. Sign out ends this session; it does not delete your account or usage records.</p><p>Internal pilot privacy notice: <a className="text-nota-cyan underline" href="/privacy-preview.html" target="_blank" rel="noopener noreferrer">Read data use and retention information</a>.</p><label className="flex items-start gap-2"><input data-testid="p55-identity-ack" type="checkbox" checked={identityAcknowledged} onChange={e=>setIdentityAcknowledged(e.target.checked)} disabled={busy}/><span>I acknowledge the internal pilot identity notice. Google and Supabase process sign-in; IMPROMPTU records account, session and usage metadata.</span></label><label className="flex items-start gap-2"><input data-testid="p55-terms-ack" type="checkbox" checked={termsAcknowledged} onChange={e=>setTermsAcknowledged(e.target.checked)} disabled={busy}/><span>I agree to internal pilot testing only. Use dummy or public data, no abuse or paid services. Public Terms of Service v1.0 are not effective.</span></label><button type="button" disabled={busy||!identityAcknowledged||!termsAcknowledged} onClick={()=>void handle("google_start")} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Continue with Google</button></div>:<form onSubmit={submit} className="flex max-w-md flex-col gap-2">
         <label htmlFor="pilot-owner-email" className="text-nota-yellow">Owner email</label>
         <input id="pilot-owner-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} className="rounded border border-nota-border bg-nota-black px-2 py-1 text-nota-gray"/>
