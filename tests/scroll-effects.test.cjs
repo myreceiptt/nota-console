@@ -71,8 +71,8 @@ for (const returnKind of ['Promise (Chrome 150+)', 'undefined (legacy browsers)'
       },
     };
     const react = {
-      useRef() { return { current: element }; },
-      useState(initial) { return [initial, () => {}]; },
+      useRef(initial) { return { current: initial === null ? element : initial }; },
+      useState(initial) { return [typeof initial === "function" ? initial() : initial, () => {}]; },
       useEffect(fn) { effects.push(fn); },
     };
     class PromptSession {
@@ -95,6 +95,8 @@ for (const returnKind of ['Promise (Chrome 150+)', 'undefined (legacy browsers)'
         './Prompt': { default() {} },
         './TerminalTitle': { default() {} },
         './ResultDiv': { default() {} },
+        './TransparencyResult': { default() {} },
+        '../../const/policy-commands': { isTransparencyCommand() { return false; } },
       },
     );
     TerminalContainer();
@@ -104,3 +106,33 @@ for (const returnKind of ['Promise (Chrome 150+)', 'undefined (legacy browsers)'
     assert.equal(calls[0].behavior, 'smooth');
   });
 }
+
+
+test('CONOTA policy commands preserve original WHOIS markup and spacing',()=>{
+  const policy=loadSource('src/const/policy-commands.ts',{});
+  const profs=loadSource('src/const/proflist.ts',{});
+  const links=loadSource('src/const/linklist.ts',{});
+  const commands=loadSource('src/const/commands.ts',{'./proflist':profs,'./linklist':links,'./policy-commands':policy});
+  const whois=commands.getCommandByName('!whois!');
+  const signature=whois.match(/&nbsp;Regards,<br>\n  &nbsp;<a[^>]+>Prof\. NOTA<\/a><br \/>\n  <br \/><br \/>/)[0];
+  for(const cmd of ['!privacy!','!terms!','!transparancy!']){
+    const html=commands.getCommandByName(cmd);
+    assert.ok(commands.getCommandNames().includes(cmd));
+    assert.ok(profs.profs.some(p=>p.name===cmd));
+    assert.match(html,/^\n  <span class="terminal-title">==== .+ =======<\/span><br \/>\n  <br \/>\n  &nbsp;Hi, we are /);
+    assert.ok(html.includes(signature));
+    assert.ok(html.includes('==== 47 - <span class="terminal-bold"'));
+    assert.ok(html.endsWith(cmd+'</span> =======</span>\n  '));
+    assert.match(html,/<br \/><br \/>\n  &nbsp;[^\n]+\.\.\.<br \/>\n  <br \/>/);
+  }
+  assert.equal(commands.getCommandByName('!transparency!'),commands.getCommandByName('!transparancy!'));
+  assert.equal(policy.policyRouteCommand('/privacy-preview.html'),'!privacy!');
+  assert.equal(policy.policyRouteCommand('/terms'),'!terms!');
+  assert.equal(policy.policyRouteCommand('/transparency'),'!transparancy!');
+  const receipt={snapshot_day:'2026-12-01',model:'Dola-Seed-2.0-mini 260428',canonical_version:'v1.0',policy_version:'v1.0',policy_effective:false,counts_suppressed:true};
+  assert.ok(policy.readTransparencyReceipt(receipt));
+  assert.equal(policy.readTransparencyReceipt({...receipt,model:'<img src=x>'}),null);
+  assert.equal(policy.readTransparencyReceipt({...receipt,counts_suppressed:false}),null);
+  assert.match(policy.transparencyText('unavailable'),/Daily receipt unavailable\. No data assumed\./);
+  assert.match(policy.transparencyText('available',policy.readTransparencyReceipt(receipt)),/Suppressed — privacy threshold pending/);
+});
