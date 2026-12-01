@@ -349,17 +349,17 @@ async function main() {
       await byText('Sign out');
       await until(()=>evaluate('document.body.innerText.includes("Continue with Google")&&!document.querySelector("#notagent-input")'),'P5.3 logout clears transcript');
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const original=window.fetch;window.fetch=async(u,o)=>u==='/api/ai/pilot-transparency'?Response.json({snapshot_day:'2026-11-29',model:'Dola-Seed-2.0-mini 260428',canonical_version:'v1.0',policy_version:'v1.0',policy_effective:false,counts_suppressed:true}):original(u,o);})()`});
-      for(const route of ['privacy','terms','transparency']){
+      for(const route of ['privacy','terms','transparency','privacy-preview.html']){
         await send('Page.navigate',{url:url+route});
-        const heading={privacy:'Internal pilot privacy notice',terms:'Internal pilot use',transparency:'Pilot service information'}[route];
-        await until(()=>evaluate('location.pathname==='+JSON.stringify('/'+route)+'&&document.querySelector("[data-testid=p55-review-page] h1")?.textContent.trim()==='+JSON.stringify(heading)+'&&document.body.innerText.includes("INTERNAL PILOT")'),'P5.5 '+route+' review page');
-        if(route==='transparency')await until(()=>evaluate('document.body.innerText.includes("Suppressed — privacy threshold pending")'),'P5.5 transparency suppression');
+        const heading={privacy:'Our Privacy Notice !!!!',terms:'Our Terms of Use !!!!',transparency:'Our Transparency !!!!','privacy-preview.html':'Our Privacy Notice !!!!'}[route];
+        await until(()=>evaluate('location.pathname==='+JSON.stringify('/'+route)+'&&document.querySelector("[data-testid=console-mode-panel]").getAttribute("aria-hidden")==="false"&&document.querySelector("[data-testid=console-mode-panel]").innerText.includes('+JSON.stringify(heading)+')'),'CONOTA '+route+' command');
+        assert.equal(await evaluate('!!document.querySelector("main[data-testid=p55-review-page]")'),false);
+        assert.equal(await evaluate('document.querySelectorAll("nav a").length'),0);
+        if(route==='transparency')await until(()=>evaluate('document.body.innerText.includes("Suppressed — privacy threshold pending")'),'CONOTA transparency suppression');
         assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
       }
-      await delay(200);
-      assert.equal(await evaluate('!!document.querySelector("main[data-testid=p55-review-page]")'),true,'P5.5 review page: blank page');
-      assert.deepEqual(errors,[],'P5.5 review page: JS exception');
-      console.log('PASS: P5.5 narrow protected review routes and suppressed daily receipt');
+      assert.deepEqual(errors,[],'CONOTA policy command routes: JS exception');
+      console.log('PASS: CONOTA narrow policy command routes and suppressed daily receipt');
       return;
     }
 

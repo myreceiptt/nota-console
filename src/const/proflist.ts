@@ -41,6 +41,11 @@ export const profs: Prof[] = [
     title: "'OiOi' is a nickname for the residents of ENDHONESA. 'OiOi' are all the holders of any NFTs and FTs part of The KING's NFTs project. 'OiOi' is also used as a word of greeting among fellow residents of ENDHONESA.",
   },
   {
+    name: "!privacy!",
+    noopt: "no-options",
+    title: "Here we will share how we handle your information.",
+  },
+  {
     name: "!prof!",
     noopt: "no-options",
     title: "Shout out to us in a good way!",
@@ -61,9 +66,19 @@ export const profs: Prof[] = [
     title: "Shredding can be defined in the skateboarding world as riding with exceptional ability, style, speed, or enthusiasm.",
   },
   {
+    name: "!terms!",
+    noopt: "no-options",
+    title: "Here we will share our internal pilot terms of use.",
+  },
+  {
     name: "!touch!",
     noopt: "no-options",
     title: "The 'touch' is a standard command used in UNIX/Linux operating system which is used to create, change and modify timestamps of a file.",
+  },
+  {
+    name: "!transparancy!",
+    noopt: "no-options",
+    title: "Here we will share our service information. The !transparency! spelling also works.",
   },
   {
     name: "!whoami!",

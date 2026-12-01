@@ -1,8 +1,14 @@
 // import { projects } from "./projects";
 import { links } from "./linklist";
 import { profs } from "./proflist";
+import { privacyText, termsText, transparencyText } from "./policy-commands";
 
 const commands: Map<string, string> = new Map<string, string>();
+
+commands.set("!privacy!", privacyText());
+commands.set("!terms!", termsText());
+commands.set("!transparancy!", transparencyText());
+commands.set("!transparency!", transparencyText());
 
 commands.set("!banana!", bananaText());
 function bananaText(): string {
