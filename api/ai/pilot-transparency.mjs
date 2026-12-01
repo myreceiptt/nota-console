@@ -12,6 +12,6 @@ export default async function handler(req,res){
  const s=await p53Rpc("p53_transparency");
  if(!s||typeof s.snapshot_day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s.snapshot_day)||s.counts_suppressed!==true||s.policy_effective!==false)return answer(res,503,{error:"transparency_unavailable"});
  // Explicit allowlist. Never forward unknown or identity-level fields.
- return answer(res,200,{snapshot_day:s.snapshot_day,canonical_version:"v1.0",policy_version:"v1.0",policy_effective:false,model:"Dola-Seed-2.0-mini 260428",service_status:"verification_pending",resource_mode:"free_only",counts_suppressed:true,suppression_reason:"privacy_threshold_pending",completed_requests:null,tokens:null});
+ return answer(res,200,{snapshot_day:s.snapshot_day,canonical_version:"v1.0",policy_version:"v1.0",policy_effective:false,model:"Dola-Seed-2.0-mini 260428",service_status:"internal_pilot",resource_mode:"free_only",counts_suppressed:true,suppression_reason:"privacy_threshold_pending",completed_requests:null,tokens:null});
  }catch{return answer(res,503,{error:"transparency_unavailable"});}
 }

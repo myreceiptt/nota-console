@@ -300,9 +300,9 @@ async function main() {
             if(opt?.body){
               const action=JSON.parse(opt.body).action;
               window.__p55Consent=action==='accept_ai';
-              window.__p55Receipts.unshift({receipt_id:'fixture-'+window.__p55Receipts.length,purpose:'preview_ai',version:'p55-protected-test-v1',decision:window.__p55Consent?'accepted':'withdrawn',recorded_at:'2026-11-29T00:00:00Z',text_sha256:'0'.repeat(64)});
+              window.__p55Receipts.unshift({receipt_id:'fixture-'+window.__p55Receipts.length,purpose:'preview_ai',version:'p55-internal-pilot-v1',decision:window.__p55Consent?'accepted':'withdrawn',recorded_at:'2026-11-29T00:00:00Z',text_sha256:'0'.repeat(64)});
             }
-            return Response.json({version:'p55-protected-test-v1',effective:false,identity_agreements:true,ai_consent:window.__p55Consent,eligibility_verified:false,policy_ready:window.__p55Ready,receipts:window.__p55Receipts});
+            return Response.json({version:'p55-internal-pilot-v1',effective:false,identity_agreements:true,ai_consent:window.__p55Consent,eligibility_verified:false,policy_ready:window.__p55Ready,receipts:window.__p55Receipts});
           }
           return prior(url,opt);
         };
@@ -329,14 +329,14 @@ async function main() {
       await healthy('P5.5 explicit privacy acknowledgement gates identity button and inference composer');
       await evaluate('window.__p55Ready=false;document.querySelector("[data-testid=pilot-budget-status]").open=true');
       await byText('Check budget ledger');
-      await until(()=>evaluate('document.body.innerText.includes("Inference locked pending verified eligibility")'),'P5.5 locked policy gate');
+      await until(()=>evaluate('document.body.innerText.includes("AI access requires internal authorization")'),'P5.5 locked policy gate');
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),true);
       await evaluate('document.querySelector("[data-testid=p55-policy-panel]").open=true');
-      await until(()=>evaluate('document.body.innerText.includes("Eligibility: Not verified")'),'P5.5 policy state');
-      await byText('Accept Preview AI consent');
+      await until(()=>evaluate('document.body.innerText.includes("Internal access: Not authorized")'),'P5.5 policy state');
+      await byText('Accept AI consent');
       await until(()=>evaluate('document.body.innerText.includes("AI test consent: Accepted")'),'P5.5 consent receipt');
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),true);
-      await byText('Withdraw Preview AI consent');
+      await byText('Withdraw AI consent');
       await until(()=>evaluate('document.body.innerText.includes("AI test consent: Not accepted")&&window.__p55Receipts.length===2'),'P5.5 withdrawal');
       await healthy('P5.5 durable agreement UI and eligibility lock (mocked API)');
       await evaluate('document.querySelector("[data-testid=pilot-budget-status]").open=true');
@@ -349,8 +349,8 @@ async function main() {
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const original=window.fetch;window.fetch=async(u,o)=>u==='/api/ai/pilot-transparency'?Response.json({snapshot_day:'2026-11-29',model:'Dola-Seed-2.0-mini 260428',canonical_version:'v1.0',policy_version:'v1.0',policy_effective:false,counts_suppressed:true}):original(u,o);})()`});
       for(const route of ['privacy','terms','transparency']){
         await send('Page.navigate',{url:url+route});
-        const heading={privacy:'Privacy Policy',terms:'Terms of Service',transparency:'Public Transparency Receipt'}[route];
-        await until(()=>evaluate('location.pathname==='+JSON.stringify('/'+route)+'&&document.querySelector("[data-testid=p55-review-page] h1")?.textContent.trim()==='+JSON.stringify(heading)+'&&document.body.innerText.includes("NOT EFFECTIVE")'),'P5.5 '+route+' review page');
+        const heading={privacy:'Internal pilot privacy notice',terms:'Internal pilot use',transparency:'Pilot service information'}[route];
+        await until(()=>evaluate('location.pathname==='+JSON.stringify('/'+route)+'&&document.querySelector("[data-testid=p55-review-page] h1")?.textContent.trim()==='+JSON.stringify(heading)+'&&document.body.innerText.includes("INTERNAL PILOT")'),'P5.5 '+route+' review page');
         if(route==='transparency')await until(()=>evaluate('document.body.innerText.includes("Suppressed — privacy threshold pending")'),'P5.5 transparency suppression');
         assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
       }

@@ -25,7 +25,7 @@ export default async function handler(req,res){
  if(!value||Buffer.byteLength(value)>1024)return reply(res,400,{error:"invalid_action"});
  let b;try{b=JSON.parse(value);}catch{return reply(res,400,{error:"invalid_action"});}
  if(!b||Array.isArray(b)||Object.keys(b).length!==1||!["accept_ai","withdraw_ai"].includes(b.action))return reply(res,400,{error:"invalid_action"});
- const state=await p53Rpc("p53_policy_action",{p_uid:p.uid,p_sid:p.sid,p_action:b.action});
+ const state=await p53Rpc("p53_policy_action",{p_uid:p.uid,p_sid:p.sid,p_action:b.action,p_version:"p55-internal-pilot-v1"});
  return reply(res,state?200:409,state||{error:"preview_identity_agreements_required"});
  }catch{return reply(res,503,{error:"policy_unavailable"});}
 }

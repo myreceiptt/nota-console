@@ -4,7 +4,7 @@ import MockChat from "../ai/MockChat";
 import FoundationSandbox from "../ai/FoundationSandbox";
 import PrivatePilotAccess from "../ai/PrivatePilotAccess";
 
-// Build-time Preview-only opt-in; Production defaults to the original three modes.
+// The authorized internal release enables the two-tab interface at build time.
 const pilotVisible = import.meta.env.VITE_P51R_PREVIEW_UI === "true";
 
 type Mode = "console" | "ai" | "foundation" | "pilot";

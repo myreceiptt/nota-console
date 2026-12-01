@@ -16,11 +16,11 @@ export default function PreviewPolicyPage({route}:{route:"/privacy"|"/terms"|"/t
  return <main className="w-screen min-h-screen bg-nota-black text-nota-gray font-nota p-4 sm:p-8 overflow-y-auto" data-testid="p55-review-page">
   <div className="max-w-2xl mx-auto space-y-4">
    <nav className="flex flex-wrap gap-4 text-nota-cyan text-sm"><a href="/">IMPROMPTU</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/transparency">Transparency</a></nav>
-   <h1 className="text-nota-green text-xl">{route==="/privacy"?"Privacy Policy":route==="/terms"?"Terms of Service":"Public Transparency Receipt"}</h1>
-   <p className="text-nota-yellow">PROTECTED PREVIEW · v1.0 · NOT EFFECTIVE</p>
-   {route==="/privacy"?<><p>The approved Privacy Policy is not published or effective. This route is a technical review placeholder.</p><a className="underline text-nota-cyan" href="/privacy-preview.html">Read the protected Preview data notice</a></>:route==="/terms"?<p>The approved Terms of Service are not published or effective. Protected test acknowledgements do not constitute acceptance of public legal terms.</p>:<>
+   <h1 className="text-nota-green text-xl">{route==="/privacy"?"Internal pilot privacy notice":route==="/terms"?"Internal pilot use":"Pilot service information"}</h1>
+   <p className="text-nota-yellow">INTERNAL PILOT · v1.0</p>
+   {route==="/privacy"?<><p>This internal pilot uses Google and Supabase for sign-in and BytePlus ModelArk for conversations. Read the data notice before connecting your identity or sending prompts. Public-launch Privacy Policy and Terms drafts remain NOT EFFECTIVE.</p><a className="underline text-nota-cyan" href="/privacy-preview.html">Read the internal pilot data notice</a></>:route==="/terms"?<p>Access is limited to four authorized internal users. Use public or dummy data only; do not enter credentials, private information or confidential work. AI can make mistakes. No paid fallback, automatic retries or autonomous actions. Public Terms of Service drafts remain NOT EFFECTIVE.</p>:<>
     <p role="status">{status}</p>
-    {snapshot&&<dl className="space-y-2"><dt>Snapshot day (UTC)</dt><dd>{snapshot.snapshot_day}</dd><dt>Model</dt><dd>{snapshot.model}</dd><dt>Canonical version</dt><dd>{snapshot.canonical_version}</dd><dt>Resource mode</dt><dd>Free only; inference locked pending verification.</dd><dt>Aggregate requests and tokens</dt><dd>Suppressed — privacy threshold pending. No individual activity disclosed.</dd></dl>}
+    {snapshot&&<dl className="space-y-2"><dt>Snapshot day (UTC)</dt><dd>{snapshot.snapshot_day}</dd><dt>Model</dt><dd>{snapshot.model}</dd><dt>Canonical version</dt><dd>{snapshot.canonical_version}</dd><dt>Resource mode</dt><dd>Free only; internal authorization, consent and budget limits apply.</dd><dt>Aggregate requests and tokens</dt><dd>Suppressed — privacy threshold pending. No individual activity disclosed.</dd></dl>}
    </>}
    <p><a className="text-nota-cyan underline" href="/">Return to CONOTA / NOTAGENT</a></p>
   </div>

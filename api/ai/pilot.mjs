@@ -41,7 +41,7 @@ export default async function handler(req,res) {
    principal=await p53Principal(req);
    if(!principal||req.headers["x-nota-session"]!==sessionKey(principal))return reject(res,401,"session_required");
    // Explicit versioned acknowledgment is required before any reservation or provider call.
-   if(req.headers["x-nota-privacy"]!=="p55-protected-test-v1")return reject(res,428,"privacy_acknowledgement_required");
+   if(req.headers["x-nota-privacy"]!=="p55-internal-pilot-v1")return reject(res,428,"privacy_acknowledgement_required");
   }
  }catch{return reject(res,503,"auth_unavailable");}
  const body=await readBody(req);
