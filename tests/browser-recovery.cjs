@@ -218,13 +218,13 @@ async function main() {
             const req=JSON.parse(opt.body);window.__p52requests.push(req);
             if(req.message==='reject')return Response.json({error:'admission_denied'},{status:429});
             const stop=req.message==='stop fixture';
-            const out=req.history.length?'Recalled '+req.history[0].content:'We are Prof. NOTA. <img src=x onerror=alert(1)>';
+            const out=req.history.length?'Recalled '+req.history[0].content:'OiOi!\n\nWe are Prof. NOTA. <img src=x onerror=alert(1)>\n\nWhat we do...\n\nPlay, learn, work.';
             const encoder=new TextEncoder();
             const frame=(event,data)=>encoder.encode('event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n');
             return new Response(new ReadableStream({start(controller){
               controller.enqueue(frame('meta',{context:{droppedPairs:0}}));
               controller.enqueue(frame('delta',{text:stop?'First fragment':out}));
-              const finish=()=>{if(stop)controller.enqueue(frame('delta',{text:'HIDDEN_LATE_FRAGMENT'}));controller.enqueue(frame('done',{usage:{input:100,output:20,reasoning:0},finish:'stop',context:{references:[{title:'Canonical source fixture',url:'https://github.com/myreceiptt/nota-console',scope:'Fixture only'},{title:'Unsafe fixture',url:'javascript:alert(1)',scope:'Reject'}]}}));controller.close();};
+              const finish=()=>{if(stop)controller.enqueue(frame('delta',{text:'HIDDEN_LATE_FRAGMENT'}));controller.enqueue(frame('done',{usage:{input:100,output:20,reasoning:0},finish:req.message==='length fixture'?'length':'stop',context:{references:[{title:'Canonical source fixture',url:'https://github.com/myreceiptt/nota-console',scope:'Fixture only'},{title:'Unsafe fixture',url:'javascript:alert(1)',scope:'Reject'}]}}));controller.close();};
               if(stop)setTimeout(finish,1200);else finish();
             }}),{headers:{'content-type':'text/event-stream'}});
           }
@@ -250,12 +250,17 @@ async function main() {
       }
       await prompt('Marker <img src=x onerror=alert(1)>');
       await completed(1);
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-reply-greeting]").textContent'),"\u00a0OiOi!");
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-reply-body]").textContent.includes("\\n\\n\\n\\u00a0What we do...\\n\\n")'),true);
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-reply-signature]").textContent'),"\u00a0Regards,\u00a0Prof. NOTA");
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-reply-signature] a").href'),"https://deeplink.endhonesa.com/");
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-references] a").length'),1);
       assert.equal(await evaluate('document.querySelector("[data-testid=notagent-references] a").href'),'https://github.com/myreceiptt/nota-console');
       assert.equal(await evaluate('document.querySelector("#notagent-input").value'),'');
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-user] img,[data-testid=notagent-answer] img").length'),0);
       await prompt('What marker?');await completed(2);
       assert.equal(await evaluate('window.__p52requests[1].history.length'),2);
+      assert.equal(await evaluate('window.__p52requests[1].history[1].content'), 'OiOi!\n\nWe are Prof. NOTA. <img src=x onerror=alert(1)>\n\nWhat we do...\n\nPlay, learn, work.');
       assert.equal(await evaluate('JSON.stringify(window.__p52requests[1].history).includes("Canonical source fixture")'),false);
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-answer]").length'),2);
       await click('[data-testid=mode-console]');await click('[data-testid=mode-pilot]');
@@ -263,9 +268,11 @@ async function main() {
       await healthy('P5.2 shared visual styles, escaped text, multi-turn and switch retention');
       await prompt('stop fixture');
       await until(()=>evaluate('document.body.innerText.includes("First fragment")'),'stop fixture started');
+      assert.equal(await evaluate('!!document.querySelectorAll("[data-testid=notagent-answer]")[2].querySelector("[data-testid=nota-reply-signature]")'),false);
       await byText('Stop');
       await until(()=>evaluate('document.body.innerText.includes("Provider usage settled")'),'stop drains and settles');
       assert.equal(await evaluate('document.body.innerText.includes("HIDDEN_LATE_FRAGMENT")'),false);
+      assert.equal(await evaluate('!!document.querySelectorAll("[data-testid=notagent-answer]")[2].querySelector("[data-testid=nota-reply-signature]")'),false);
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=notagent-references]").length'),2);
       await prompt('After stop');await completed(4);
       assert.equal(await evaluate('window.__p52requests[3].history.length'),4);
@@ -279,6 +286,9 @@ async function main() {
       await send('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:false});
       assert.equal(await evaluate('(()=>{const r=document.querySelector("#notagent-input").getBoundingClientRect();return r.width>100&&r.right<=innerWidth&&r.bottom<=innerHeight})()'),true);
       await healthy('P5.2 Stop, New Chat, rejected draft and narrow composer');
+      await byText('New Chat');await prompt('length fixture');
+      await until(()=>evaluate('document.body.innerText.includes("Output limit reached. Usage recorded.")&&!document.querySelector("#notagent-input").disabled'),'truncated answer');
+      assert.equal(await evaluate('document.querySelectorAll("[data-testid=nota-reply-signature]").length'),0);
       await byText('Sign out');
       await until(()=>evaluate('!!document.querySelector("#pilot-owner-email")&&!document.querySelector("#notagent-input")'),'logout removes transcript');
       assert.equal(await evaluate('JSON.stringify(localStorage).includes("Marker")||JSON.stringify(sessionStorage).includes("Marker")'),false);
