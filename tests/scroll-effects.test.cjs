@@ -136,3 +136,24 @@ test('CONOTA policy commands preserve original WHOIS markup and spacing',()=>{
   assert.match(policy.transparencyText('unavailable'),/Daily receipt unavailable\. No data assumed\./);
   assert.match(policy.transparencyText('available',policy.readTransparencyReceipt(receipt)),/Suppressed — privacy threshold pending/);
 });
+
+
+test('NOTAGENT reply formatting follows CONOTA without modifying source text',()=>{
+ const {notaReply,showNotaSignature}=loadSource('src/const/nota-reply.ts',{});
+ const source='OiOi!\r\n\r\nFirst paragraph.\r\n\r\nWhat we do...\r\n\r\nSecond paragraph.';
+ assert.deepEqual(notaReply(source,false),{greeting:'OiOi!',body:'First paragraph.\n\n\n\u00a0What we do...\n\nSecond paragraph.'});
+ assert.deepEqual(notaReply('Plain answer.',false),{greeting:'OiOi!',body:'Plain answer.'});
+ assert.deepEqual(notaReply('Hi, we are Prof. NOTA!\n\nAnswer.',false),{greeting:'Hi, we are Prof. NOTA!',body:'Answer.'});
+ assert.deepEqual(notaReply('Halo!',false),{greeting:'Halo!',body:''});
+ assert.deepEqual(notaReply('',true),{greeting:'',body:'…'});
+ assert.equal(notaReply('First fragment',true).body,'First fragment');
+ const code='```\nSome heading...\n\n  let x = 1;\n```';
+ assert.equal(notaReply(code,false).body,code);
+ assert.equal(notaReply('<img src=x onerror=alert(1)>',false).body,'<img src=x onerror=alert(1)>');
+ assert.equal(showNotaSignature('Body','pending','stop'),false);
+ assert.equal(showNotaSignature('Body','incomplete','stop'),false);
+ assert.equal(showNotaSignature('Body','complete','length'),false);
+ assert.equal(showNotaSignature('Body','complete','content_filter'),false);
+ assert.equal(showNotaSignature('','complete','stop'),false);
+ assert.equal(showNotaSignature('Body','complete','stop'),true);
+});
