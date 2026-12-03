@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import NotaReply from "./NotaReply";
+import NotaMessage from "./NotaMessage";
 
 type Props = { sessionKey?: string; active: boolean; ready: boolean; unresolved: boolean; onRefresh: () => Promise<void>; onSessionExpired: () => void };
 type Usage = { input: number; output: number; reasoning: number };
@@ -109,26 +110,22 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
  }
  return <div className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Conversation with Prof. NOTA">
   <div ref={scroll} onScroll={()=>{const el=scroll.current;if(el)follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<40;}} className="min-h-0 flex-1 overflow-y-auto terminal-scrollbar px-1 pt-1 pb-2 text-nota-blue text-sm" data-testid="notagent-transcript">
-   <div className="mb-4">
-    <span className="terminal-title">==== Message of The Day !!!! =======</span><br/><br/>
-    {"\u00a0"}OiOi! Hi, we are <a className="terminal-link" href="https://deeplink.endhonesa.com/" title="List of our deep links." target="_blank" rel="noreferrer">Prof. NOTA</a>!<br/><br/>
+   <NotaMessage title="Message of The Day !!!!">
     We exist in the <span className="terminal-error">0101 Universe</span>. Here, we can have a conversation beyond our predefined command prompts.<br/><br/>
-    What would you like to talk about?<br/><br/>
-    {"\u00a0"}Regards,<br/>{"\u00a0"}<a className="terminal-link" href="https://deeplink.endhonesa.com/" title="List of our deep links." target="_blank" rel="noreferrer">Prof. NOTA</a><br/><br/><br/>
-    <span className="terminal-title">==== 47 =======</span>
-   </div>
+    What would you like to talk about?
+   </NotaMessage>
    {turns.map(t=><div key={t.id} className="mb-4">
     <div data-testid="notagent-user"><PromptLine>{t.prompt}</PromptLine></div>
     {t.context&&<p className="text-nota-yellow">{t.context}</p>}
     <NotaReply answer={t.answer} state={t.state} finish={t.finish}/>
-    {t.state==="complete"&&!!t.references?.length&&<div className="mt-2 text-xs text-nota-gray break-words" data-testid="notagent-references"><p>Canonical references used for context (not live verification):</p>{t.references.map(r=><p key={r.url}><a className="text-nota-cyan underline" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{" — "}{r.scope}</p>)}</div>}
+    {t.state==="complete"&&!!t.references?.length&&<div className="text-nota-blue break-words" data-testid="notagent-references"><p>Canonical references used for context (not live verification):</p>{t.references.map(r=><p key={r.url}><a className="terminal-link" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{" — "}{r.scope}</p>)}</div>}
     {t.state==="incomplete"&&<p className="text-nota-yellow">[Incomplete — excluded from context]</p>}
     {t.usage&&<p className="text-nota-gray text-xs">[{t.usage.input} input · {t.usage.output} output · {t.usage.input+t.usage.output} tokens]</p>}
    </div>)}
   </div>
   <form onSubmit={send} className="shrink-0 border-t border-nota-border px-1 pt-1 pb-2">
-   {notice&&<p role="status" className="text-nota-yellow text-xs break-words">{notice}</p>}
-   {requiresAcknowledgement&&<label className="flex items-start gap-2 pb-1 text-xs text-nota-gray"><input data-testid="p55-inference-ack" type="checkbox" checked={privacyAcknowledged} onChange={e=>setPrivacyAcknowledged(e.target.checked)} disabled={running}/><span>I acknowledge that my prompt and relevant chat context go to BytePlus ModelArk. No private data. <a className="text-nota-cyan underline" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a></span></label>}
+   {notice&&<p role="status" className="text-nota-yellow break-words">{notice}</p>}
+   {requiresAcknowledgement&&<label className="flex items-start gap-2 pb-1 text-nota-blue"><input data-testid="p55-inference-ack" type="checkbox" checked={privacyAcknowledged} onChange={e=>setPrivacyAcknowledged(e.target.checked)} disabled={running}/><span>I acknowledge that my prompt and relevant chat context go to BytePlus ModelArk. No private data. <a className="terminal-link" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a></span></label>}
    <PromptLine><textarea ref={input} id="notagent-input" aria-label="Your prompt" rows={2} maxLength={1000} value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={onKey} disabled={running} className="block w-full resize-none bg-transparent text-nota-gray outline-none focus-visible:ring-1 focus-visible:ring-nota-cyan" placeholder="Type your next prompt…"/></PromptLine>
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-1">
     <button className={buttonClass} type="submit" disabled={!ready||running||(requiresAcknowledgement&&!privacyAcknowledged)||!message.trim()}>Send</button>

@@ -322,6 +322,16 @@ async function main() {
       await click('[data-testid=mode-console]');await click('[data-testid=mode-pilot]');
       await until(()=>evaluate('document.body.innerText.includes("Continue with Google")'),'P5.3 Google entry fixture');
       assert.equal(await evaluate('!!document.querySelector("#pilot-owner-email")'),false);
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-message-greeting]").textContent'),"\u00a0Hi, we are Prof. NOTA!");
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-message-signature]").textContent'),"\u00a0Regards,\u00a0Prof. NOTA");
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-message-greeting] a").className'),"terminal-link");
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-identity-agreements]").getBoundingClientRect().width>=document.querySelector("[data-testid=nota-terminal-message]").getBoundingClientRect().width-2'),true);
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-terminal-message]").querySelector("a[href=\\\"/privacy\\\"]").className'),"terminal-link");
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-terminal-message]").querySelector("a[href=\\\"/terms\\\"]").className'),"terminal-link");
+      assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
+      await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+      assert.equal(await evaluate('document.querySelector("[data-testid=nota-identity-agreements]").getBoundingClientRect().width>=document.querySelector("[data-testid=nota-terminal-message]").getBoundingClientRect().width-2'),true);
+      await send('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:false});
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Continue with Google").disabled'),true);
       await click('[data-testid=p55-identity-ack]');
       await click('[data-testid=p55-terms-ack]');
