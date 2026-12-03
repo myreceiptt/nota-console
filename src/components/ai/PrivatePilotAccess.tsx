@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 // The session is held only by the server's Secure HttpOnly same-site cookie.
 import PrivatePilotChat from "./PrivatePilotChat";
 import TerminalTitle from "../terminal/TerminalTitle";
+import NotaMessage from "./NotaMessage";
 
 type Phase = "checking" | "email" | "signed-in";
 type Payload = { authenticated?: boolean; status?: string; error?: string; google?: boolean; role?: "owner"|"member"; session_key?: string; url?: string };
@@ -218,14 +219,14 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
   return <section aria-label="Prof. NOTA conversation terminal" data-testid="notagent-terminal" className={`rounded-md w-full h-full bg-nota-gray-dark/[.96] border border-solid border-nota-border font-nota text-sm shadow-terminal flex flex-col overflow-hidden cursor-default resize transition-all duration-100 ${closed?"scale-0 opacity-0":"scale-100 opacity-100"}`}>
     <TerminalTitle closeTerminal={()=>setClosed(true)} />
     {phase === "signed-in" ? <>
-      <div className="shrink-0 px-1 pt-1 text-nota-gray text-xs border-b border-nota-border">
+      <div className="shrink-0 max-h-[35%] overflow-y-auto terminal-scrollbar px-1 pt-1 text-nota-blue text-sm border-b border-nota-border">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-nota-green">{role==="owner"?"Owner session verified.":"Identity connected."}</span>
           <span className={modelReady?"text-nota-green":"text-nota-yellow"}>{modelReady?"CONNECTED":"CHECK USAGE"}</span>
           <button type="button" disabled={busy} onClick={()=>void handle("logout")} className="text-nota-yellow hover:text-nota-cyan">Sign out</button>
         </div>
         <details data-testid="pilot-budget-status" className="pb-1">
-          <summary className="cursor-pointer text-nota-cyan">Usage · {tokens?((tokens.input_tokens+tokens.output_tokens).toLocaleString("en-US")+" / "+tokens.token_cap.toLocaleString("en-US")+" local tokens"):memberUsage?((memberUsage.input_tokens+memberUsage.output_tokens).toLocaleString("en-US")+" personal tokens"):"Ledger"}</summary>
+          <summary className="terminal-bold">Usage · {tokens?((tokens.input_tokens+tokens.output_tokens).toLocaleString("en-US")+" / "+tokens.token_cap.toLocaleString("en-US")+" local tokens"):memberUsage?((memberUsage.input_tokens+memberUsage.output_tokens).toLocaleString("en-US")+" personal tokens"):"Ledger"}</summary>
           <p role="status" className="text-nota-yellow">{ledgerNotice}</p>
           {ledger&&<div>
             <p>Ledger: CONNECTED · Admission: {ledger.admission_enabled?"ON":"OFF"}</p>
@@ -237,7 +238,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
             <p>Completed requests: {tokens.completed_requests}</p>
           </div>}
           {memberUsage&&<div><p>Your input / output: {memberUsage.input_tokens} / {memberUsage.output_tokens}</p><p>Your requests today: {memberUsage.daily_requests}{memberUsage.daily_limit!==undefined?" / "+memberUsage.daily_limit:""} (UTC)</p>{memberUsage.global_daily_available===false&&<p className="text-nota-yellow">Global daily request limit reached (UTC).</p>}<p>Completed: {memberUsage.completed_requests} · Reserved: {memberUsage.reserved_tokens}</p></div>}
-          {google&&role==="owner"&&<details className="mt-1 border-t border-nota-border"><summary className="text-nota-cyan cursor-pointer">Owner access management</summary>
+          {google&&role==="owner"&&<details className="mt-1 border-t border-nota-border"><summary className="terminal-bold">Owner access management</summary>
             <button type="button" disabled={adminBusy} onClick={()=>void manage({action:"list_members"})} className="text-nota-yellow mr-3">Load Members</button>
             {ledger&&<button type="button" disabled={adminBusy} onClick={()=>{if(window.confirm(ledger.admission_enabled?"Pause all AI access?":"Resume budget admission within free-only caps? Internal authorization and data agreements remain required."))void manage({action:"set_admission",enabled:!ledger.admission_enabled});}} className="text-nota-yellow">{ledger.admission_enabled?"Pause AI":"Resume AI"}</button>}
             {adminNotice&&<p role="status">{adminNotice}</p>}
@@ -250,13 +251,13 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
         </details>
         <p className="pb-1">AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.</p>
         {google&&policyReady===false&&<p className="text-nota-yellow" role="status">AI access requires internal authorization and the agreements below.</p>}
-        {google&&<details className="pb-1" data-testid="p55-policy-panel"><summary className="cursor-pointer text-nota-cyan">Pilot data agreements</summary>
+        {google&&<details className="pb-1" data-testid="p55-policy-panel"><summary className="terminal-bold">Pilot data agreements</summary>
           <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are internal pilot acknowledgements only.</p><p>For account access, correction or deletion requests, contact Prof. NOTA. Signing out does not delete your account or usage records. Automatic deletion is disabled.</p>
           {policy&&policyIdentity===identity&&<><p>Internal access: {policy.internal_access?"Authorized":"Not authorized"} · Identity agreements: {policy.identity_agreements?"Recorded":"Sign out and reconnect"} · AI test consent: {policy.ai_consent?"Accepted":"Not accepted"}</p>
           <p>I agree to send my prompts and relevant context to BytePlus ModelArk for internal pilot testing only. Provider safety logs and international processing may apply; no private data. I can withdraw this agreement.</p>
           <button type="button" disabled={policyBusy||!policy.identity_agreements||policy.ai_consent} className="text-nota-yellow mr-3" onClick={()=>void loadPolicy("accept_ai")}>Accept AI consent</button>
           <button type="button" disabled={policyBusy||!policy.ai_consent} className="text-nota-yellow" onClick={()=>void loadPolicy("withdraw_ai")}>Withdraw AI consent</button>
-          <details><summary className="text-nota-cyan cursor-pointer">My Pilot agreement receipts</summary>{policy.receipts.map(r=><p key={r.receipt_id} className="break-all">{r.purpose} · {r.decision} · {r.version} · {r.recorded_at} · {r.receipt_id} · SHA-256 {r.text_sha256}</p>)}</details></>}
+          <details><summary className="terminal-bold">My Pilot agreement receipts</summary>{policy.receipts.map(r=><p key={r.receipt_id} className="break-all">{r.purpose} · {r.decision} · {r.version} · {r.recorded_at} · {r.receipt_id} · SHA-256 {r.text_sha256}</p>)}</details></>}
           <button type="button" disabled={policyBusy} className="text-nota-yellow" onClick={()=>void loadPolicy()}>Refresh agreements</button>
           {policyNotice&&<p role="status">{policyNotice}</p>}
         </details>}
@@ -264,16 +265,27 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       </div>
       <PrivatePilotChat key={identity||"legacy"} sessionKey={identity||undefined} active={active&&!closed} ready={modelReady&&!ledgerBusy&&!busy} unresolved={unresolved} onRefresh={checkLedger} onSessionExpired={()=>{setModelReady(false);void checkLedger();}}/>
     </> : <div className="min-h-0 flex-1 overflow-y-auto terminal-scrollbar px-1 pt-1 pb-2 text-nota-blue">
-      <p className="terminal-title">==== {google?"Connect Your Identity":"Owner Access"} =======</p>
-      <p className="my-4">OiOi! Hi, we are <span className="font-bold text-nota-green">Prof. NOTA!</span></p>
-      <p className="mb-4">Here, we can converse using artificial intelligence. Access is limited to authorized Prof. NOTA Inc. internal users.</p>
-      {phase==="checking"?<p>Checking session…</p>:google?<div className="flex max-w-md flex-col gap-2"><p>Connect your verified Google identity to converse with us. Google and Supabase process sign-in; IMPROMPTU records your account UUID, email, role, status, session identifiers and usage metadata for access, security and accounting. Sign out ends this session; it does not delete your account or usage records.</p><p>Internal pilot privacy notice: <a className="text-nota-cyan underline" href="/privacy" target="_blank" rel="noopener noreferrer">Read data use and retention information</a> · <a className="text-nota-cyan underline" href="/terms" target="_blank" rel="noopener noreferrer">Read internal pilot terms</a>.</p><label className="flex items-start gap-2"><input data-testid="p55-identity-ack" type="checkbox" checked={identityAcknowledged} onChange={e=>setIdentityAcknowledged(e.target.checked)} disabled={busy}/><span>I acknowledge the internal pilot identity notice. Google and Supabase process sign-in; IMPROMPTU records account, session and usage metadata.</span></label><label className="flex items-start gap-2"><input data-testid="p55-terms-ack" type="checkbox" checked={termsAcknowledged} onChange={e=>setTermsAcknowledged(e.target.checked)} disabled={busy}/><span>I agree to internal pilot testing only. Use dummy or public data, no abuse or paid services. Public Terms of Service v1.0 are not effective.</span></label><button type="button" disabled={busy||!identityAcknowledged||!termsAcknowledged} onClick={()=>void handle("google_start")} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Continue with Google</button></div>:<form onSubmit={submit} className="flex max-w-md flex-col gap-2">
-        <label htmlFor="pilot-owner-email" className="text-nota-yellow">Owner email</label>
-        <input id="pilot-owner-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} className="rounded border border-nota-border bg-nota-black px-2 py-1 text-nota-gray"/>
-        <button type="submit" disabled={busy} className="w-fit font-bold text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Send Magic Link</button>
-      </form>}
-      {notice&&<p role="status" className="text-nota-yellow mt-2">{notice}</p>}
-      <p className="mt-4 text-nota-gray text-xs">Never enter seed phrases, credentials or private information. Authentication does not enable paid AI.</p>
+      <NotaMessage title={phase==="checking"?"Connect Your Identity":google?"Connect Your Identity":"Owner Access"}>
+        Here, we can play, learn, and work together through conversations using artificial intelligence. Access is limited to authorized Prof. NOTA Inc. internal users.<br/><br/><br/>
+        {"\u00a0"}So, how can we get to know you...<br/><br/>
+        {phase==="checking"?<>Checking session…</>:google?<>
+          Connect your verified Google identity to converse with us. Google and Supabase process sign-in; IMPROMPTU records your account UUID, email, role, status, session identifiers and usage metadata for access, security and accounting. Sign out ends this session; it does not delete your account or usage records.<br/><br/>
+          Before connecting your identity, please read our <a className="terminal-link" href="/privacy" title="Read data use and retention information." target="_blank" rel="noopener noreferrer">Privacy Notice</a> and <a className="terminal-link" href="/terms" title="Read internal pilot terms." target="_blank" rel="noopener noreferrer">Terms of Use</a>.<br/><br/>
+          <div data-testid="nota-identity-agreements" className="w-full min-w-0">
+            <label className="flex items-start gap-2"><input className="shrink-0" data-testid="p55-identity-ack" type="checkbox" checked={identityAcknowledged} onChange={e=>setIdentityAcknowledged(e.target.checked)} disabled={busy}/><span className="min-w-0">I acknowledge the internal pilot identity notice. Google and Supabase process sign-in; IMPROMPTU records account, session and usage metadata.</span></label>
+            <br/>
+            <label className="flex items-start gap-2"><input className="shrink-0" data-testid="p55-terms-ack" type="checkbox" checked={termsAcknowledged} onChange={e=>setTermsAcknowledged(e.target.checked)} disabled={busy}/><span className="min-w-0">I agree to internal pilot testing only. Use dummy or public data, no abuse or paid services. Public Terms of Service v1.0 are not effective.</span></label>
+          </div><br/>
+          <button type="button" disabled={busy||!identityAcknowledged||!termsAcknowledged} onClick={()=>void handle("google_start")} className="terminal-bold disabled:opacity-40 disabled:cursor-not-allowed">Continue with Google</button>
+        </>:<form onSubmit={submit} className="flex flex-col gap-2 w-full">
+          <label htmlFor="pilot-owner-email" className="text-nota-yellow">Owner email</label>
+          <input id="pilot-owner-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} disabled={busy} className="w-full max-w-md rounded border border-nota-border bg-nota-black px-2 py-1 text-nota-gray"/>
+          <button type="submit" disabled={busy} className="w-fit terminal-bold disabled:opacity-40 disabled:cursor-not-allowed">Send Magic Link</button>
+        </form>}
+        {notice&&<><br/><br/><span role="status" className="text-nota-yellow">{notice}</span></>}
+        <br/><br/>
+        Always remember, never enter <span className="terminal-error" title="Keep your private information safe.">seed phrases, credentials or private information</span>. Authentication does not enable paid AI.
+      </NotaMessage>
     </div>}
   </section>;
 }
