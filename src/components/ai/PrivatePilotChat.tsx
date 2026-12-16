@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 
 import NotaReply from "./NotaReply";
 import NotaMessage from "./NotaMessage";
+import { systemRequest, type SystemRequest } from "../../const/nota-system-request";
 
-type Props = { sessionKey?: string; active: boolean; ready: boolean; unresolved: boolean; onRefresh: () => Promise<void>; onSessionExpired: () => void };
+type Props = { sessionKey?: string; active: boolean; ready: boolean; unresolved: boolean; onRefresh: () => Promise<void>; onSessionExpired: () => void; onSystemRequest:(kind:SystemRequest)=>void; renderSystem:(kind:SystemRequest,locked:boolean)=>React.ReactNode; accessNotice:string; policyBlocked:boolean; accountBusy:boolean };
 type Usage = { input: number; output: number; reasoning: number };
 type CanonReference = { title: string; url: string; scope: string };
 function publicReferences(value: unknown): CanonReference[] {
@@ -13,7 +14,7 @@ function publicReferences(value: unknown): CanonReference[] {
   try{const u=new URL(r.url);return u.protocol==="https:"&&!u.username&&!u.password&&(u.hostname==="github.com"||u.hostname==="endhonesa.com"||u.hostname.endsWith(".endhonesa.com"));}catch{return false;}
  });
 }
-type Turn = { id: number; prompt: string; answer: string; state: "pending"|"complete"|"incomplete"; finish?:string; usage?: Usage; context?: string; references?: CanonReference[] };
+type Turn = { system?:SystemRequest; id: number; prompt: string; answer: string; state: "pending"|"complete"|"incomplete"; finish?:string; usage?: Usage; context?: string; references?: CanonReference[] };
 type Message = { role: "user"|"assistant"; content: string };
 const buttonClass="text-nota-yellow hover:text-nota-cyan focus-visible:outline focus-visible:outline-nota-cyan disabled:opacity-40 disabled:cursor-not-allowed";
 function PromptLine({children}:{children:React.ReactNode}) {
@@ -22,7 +23,7 @@ function PromptLine({children}:{children:React.ReactNode}) {
   <div className="flex min-w-0 gap-2"><span className="shrink-0 text-nota-blue">└─<b className="text-nota-white">#</b></span><div className="min-w-0 flex-1 text-nota-gray whitespace-pre-wrap break-words">{children}</div></div>
  </div>;
 }
-export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onRefresh,onSessionExpired}:Props) {
+export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onRefresh,onSessionExpired,onSystemRequest,renderSystem,accessNotice,policyBlocked,accountBusy}:Props) {
  const [message,setMessage]=useState("");
  const [privacyAcknowledged,setPrivacyAcknowledged]=useState(false);
  const requiresAcknowledgement=!!sessionKey;
@@ -40,14 +41,24 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;current.current?.abort();};},[]);
  useEffect(()=>{if(active&&!running)input.current?.focus();},[active,running]);
  useEffect(()=>{if(active&&follow.current&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[turns,notice,active]);
+ function openSystem(kind:SystemRequest, typed?:string){
+  if(!active||running||current.current)return;
+  follow.current=true;
+  const id=++serial.current;
+  setTurns(old=>[...old,{id,prompt:typed||kind,answer:"",state:"complete",system:kind}]);
+  if(typed)setMessage("");
+  onSystemRequest(kind);
+ }
  function patch(id:number,fn:(t:Turn)=>Turn){if(mounted.current)setTurns(old=>old.map(t=>t.id===id?fn(t):t));}
  async function send(e?:FormEvent<HTMLFormElement>) {
   e?.preventDefault();
   const prompt=message.trim();
-  if(!active||!ready||(requiresAcknowledgement&&!privacyAcknowledged)||current.current||!prompt||prompt.length>1000)return;
-  const pairs=turns.filter(t=>t.state==="complete"&&t.answer.trim()).slice(-6);
+  if(!active||current.current||!prompt||prompt.length>1000)return;
+  const local=systemRequest(prompt);if(local){openSystem(local,prompt);return;}
+  if(!ready||accountBusy||(requiresAcknowledgement&&!privacyAcknowledged))return;
+  const pairs=turns.filter(t=>!t.system&&t.state==="complete"&&t.answer.trim()).slice(-6);
   const history:Message[]=pairs.flatMap(t=>[{role:"user" as const,content:t.prompt},{role:"assistant" as const,content:t.answer}]);
-  let omitted=turns.filter(t=>t.state==="complete"&&t.answer.trim()).length-pairs.length;
+  let omitted=turns.filter(t=>!t.system&&t.state==="complete"&&t.answer.trim()).length-pairs.length;
   // Transport limit is independent of the server's tighter model envelope.
   while(new TextEncoder().encode(JSON.stringify({message:prompt,history})).length>60000&&history.length){history.splice(0,2);omitted++;}
   const controller=new AbortController(),id=++serial.current;
@@ -77,7 +88,7 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
     if(event==="done"){
      if(!data.usage||![data.usage.input,data.usage.output,data.usage.reasoning].every(Number.isSafeInteger))throw new Error("usage_unverified");
      usage=data.usage;finish=data.finish;references=publicReferences(data.context?.references);completed=true;
-     if(!stopDisplay.current)setNotice(data.finish==="length"?"Output limit reached. Usage recorded.":data.finish==="content_filter"?"Response filtered. Usage recorded.":"Response complete. Usage recorded.");
+     if(!stopDisplay.current)setNotice(data.finish==="length"?"Output limit reached. Usage recorded.":data.finish==="content_filter"?"Response filtered. Usage recorded.":"");
     }
     if(event==="error")throw new Error(data.error||"stream_unavailable");
    };
@@ -114,23 +125,30 @@ export default function PrivatePilotChat({sessionKey,active,ready,unresolved,onR
     We exist in the <span className="terminal-error">0101 Universe</span>. Here, we can have a conversation beyond our predefined command prompts.<br/><br/>
     What would you like to talk about?
    </NotaMessage>
-   {turns.map(t=><div key={t.id} className="mb-4">
+   {requiresAcknowledgement&&!privacyAcknowledged&&<NotaMessage title="Before We Converse"><label className="flex items-start gap-2"><input data-testid="p55-inference-ack" type="checkbox" checked={privacyAcknowledged} onChange={e=>setPrivacyAcknowledged(e.target.checked)} disabled={running}/><span>I acknowledge that my prompt and relevant chat context go to BytePlus ModelArk. No private data. <a className="terminal-link" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a></span></label></NotaMessage>}
+   {policyBlocked&&!turns.some(t=>t.system==="Agreements")&&<NotaMessage title="Before We Converse">AI access requires internal authorization and the agreements below.<br/><br/><button type="button" className={buttonClass} onClick={()=>openSystem("Agreements")}>Review agreements</button></NotaMessage>}
+   {accessNotice&&<p role="status" className="text-nota-yellow">{accessNotice}</p>}
+   {turns.map(t=>t.system?<div key={t.id} data-testid="notagent-system-turn">
+    <PromptLine>{t.prompt}</PromptLine>
+    <NotaMessage title={t.system==="Sign out"?"Sign Out":t.system==="Agreements"?"Our Agreements":"Your "+t.system}>
+     {turns.findLast(x=>x.system===t.system)?.id===t.id?<>{renderSystem(t.system,running||accountBusy)}{t.system==="Usage"&&<><br/><br/>Usage in this conversation (settled requests):<br/>{turns.filter(x=>!x.system&&x.usage).map(x=><p key={x.id}>Request {x.id}: {x.usage!.input} input · {x.usage!.output} output · {x.usage!.input+x.usage!.output} tokens</p>)}</>}</>:<>This request has been superseded by your latest {t.system.toLowerCase()} response.</>}
+    </NotaMessage>
+   </div>:<div key={t.id} className="mb-4" data-turn-state={t.state}>
     <div data-testid="notagent-user"><PromptLine>{t.prompt}</PromptLine></div>
     {t.context&&<p className="text-nota-yellow">{t.context}</p>}
     <NotaReply answer={t.answer} state={t.state} finish={t.finish}/>
     {t.state==="complete"&&!!t.references?.length&&<div className="text-nota-blue break-words" data-testid="notagent-references"><p>Canonical references used for context (not live verification):</p>{t.references.map(r=><p key={r.url}><a className="terminal-link" href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a>{" — "}{r.scope}</p>)}</div>}
     {t.state==="incomplete"&&<p className="text-nota-yellow">[Incomplete — excluded from context]</p>}
-    {t.usage&&<p className="text-nota-gray text-xs">[{t.usage.input} input · {t.usage.output} output · {t.usage.input+t.usage.output} tokens]</p>}
    </div>)}
   </div>
   <form onSubmit={send} className="shrink-0 border-t border-nota-border px-1 pt-1 pb-2">
    {notice&&<p role="status" className="text-nota-yellow break-words">{notice}</p>}
-   {requiresAcknowledgement&&<label className="flex items-start gap-2 pb-1 text-nota-blue"><input data-testid="p55-inference-ack" type="checkbox" checked={privacyAcknowledged} onChange={e=>setPrivacyAcknowledged(e.target.checked)} disabled={running}/><span>I acknowledge that my prompt and relevant chat context go to BytePlus ModelArk. No private data. <a className="terminal-link" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a></span></label>}
    <PromptLine><textarea ref={input} id="notagent-input" aria-label="Your prompt" rows={2} maxLength={1000} value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={onKey} disabled={running} className="block w-full resize-none bg-transparent text-nota-gray outline-none focus-visible:ring-1 focus-visible:ring-nota-cyan" placeholder="Type your next prompt…"/></PromptLine>
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-1">
-    <button className={buttonClass} type="submit" disabled={!ready||running||(requiresAcknowledgement&&!privacyAcknowledged)||!message.trim()}>Send</button>
+    <button className={buttonClass} type="submit" disabled={running||!message.trim()||(!systemRequest(message)&&(!ready||accountBusy||(requiresAcknowledgement&&!privacyAcknowledged)))}>Send</button>
     <button className={buttonClass} type="button" disabled={!running||stopped} onClick={()=>{stopDisplay.current=true;setStopped(true);setNotice("Display stopped. Waiting for provider usage settlement…");}}>Stop</button>
     <button className={buttonClass} type="button" disabled={running||unresolved} onClick={newChat}>New Chat</button>
+    {(["Identity","Usage","Agreements","Receipts","Sign out"] as SystemRequest[]).map(kind=><button key={kind} type="button" className={buttonClass} disabled={running||accountBusy} onClick={()=>openSystem(kind)}>{kind}</button>)}
     <span className="text-xs text-nota-gray">Enter · Shift+Enter: newline</span>
    </div>
   </form>

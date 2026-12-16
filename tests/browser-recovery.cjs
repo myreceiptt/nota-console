@@ -235,7 +235,7 @@ async function main() {
       const click=async sel=>evaluate('document.querySelector('+JSON.stringify(sel)+').click()');
       const byText=async label=>evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==='+JSON.stringify(label)+').click()');
       await click('[data-testid=mode-pilot]');
-      await until(()=>evaluate('document.activeElement?.id==="notagent-input" && document.body.innerText.includes("CONNECTED")'),'NOTAGENT signed-in fixture');
+      await until(()=>evaluate('document.activeElement?.id==="notagent-input" && !!document.querySelector("[data-testid=notagent-transcript]")'),'NOTAGENT signed-in fixture');
       assert.deepEqual(await evaluate(styles('[data-testid=notagent-terminal]')),consoleStyle);
       assert.equal(await evaluate('document.querySelector("[data-testid=notagent-transcript]").innerText.includes("Message of The Day")'),true);
       assert.equal(await evaluate('document.querySelector("[data-testid=notagent-transcript]").innerText.includes("Welcome to NOTAGENT")'),false);
@@ -246,8 +246,16 @@ async function main() {
         await enter();
       }
       async function completed(count){
-        await until(()=>evaluate('window.__p52requests.length==='+count+' && document.body.innerText.includes("Response complete. Usage recorded.") && !document.querySelector("#notagent-input").disabled'),'completed turn '+count);
+        await until(()=>evaluate('window.__p52requests.length==='+count+' && !!document.querySelector("[data-turn-state=complete]") && !document.querySelector("#notagent-input").disabled'),'completed turn '+count);
       }
+      assert.equal(await evaluate('!!document.querySelector("[data-testid=pilot-budget-status]")'),false);
+      await byText('Usage');
+      await until(()=>evaluate('document.querySelector("[data-testid=pilot-budget-status]")?.innerText.includes("Budget ledger verified.")'),'usage response');
+      assert.equal(await evaluate('window.__p52requests.length'),0);
+      assert.equal(await evaluate('!!document.querySelector("[data-testid=notagent-transcript] [data-testid=pilot-budget-status]")'),true);
+      await prompt('Who am I?');
+      await until(()=>evaluate('document.body.innerText.includes("Your Identity")'),'local identity prompt');
+      assert.equal(await evaluate('window.__p52requests.length'),0);
       await prompt('Marker <img src=x onerror=alert(1)>');
       await completed(1);
       assert.equal(await evaluate('document.querySelector("[data-testid=nota-reply-greeting]").textContent'),"\u00a0OiOi!");
@@ -289,7 +297,7 @@ async function main() {
       await byText('New Chat');await prompt('length fixture');
       await until(()=>evaluate('document.body.innerText.includes("Output limit reached. Usage recorded.")&&!document.querySelector("#notagent-input").disabled'),'truncated answer');
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=nota-reply-signature]").length'),0);
-      await byText('Sign out');
+      await byText('Sign out');await byText('Confirm sign out');
       await until(()=>evaluate('!!document.querySelector("#pilot-owner-email")&&!document.querySelector("#notagent-input")'),'logout removes transcript');
       assert.equal(await evaluate('JSON.stringify(localStorage).includes("Marker")||JSON.stringify(sessionStorage).includes("Marker")'),false);
       await healthy('P5.2 local logout and no transcript storage');
@@ -338,35 +346,37 @@ async function main() {
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Continue with Google").disabled'),false);
       await evaluate('window.__p53canRefresh=true;window.__p53active=true');
       await click('[data-testid=mode-console]');await click('[data-testid=mode-pilot]');
-      await until(()=>evaluate('document.body.innerText.includes("Identity connected.") && !!document.querySelector("#notagent-input")'),'P5.3 member terminal');
-      await evaluate('document.querySelector("[data-testid=pilot-budget-status]").open=true');
+      await until(()=>evaluate('!!document.querySelector("#notagent-input")'),'P5.3 member terminal');
+      await byText('Usage');await until(()=>evaluate('!!document.querySelector("[data-testid=pilot-budget-status]")'),'usage response');
       assert.equal(await evaluate('document.body.innerText.includes("Owner access management")||document.body.innerText.includes("Nominal USD cap")'),false);
-      assert.ok(await evaluate('document.body.innerText.includes("Your requests today: 1 / 3")'));
-      await evaluate('document.querySelector("[data-testid=pilot-budget-status]").open=false;document.querySelector("#notagent-input").focus()');
+      await until(()=>evaluate('document.body.innerText.includes("Your requests today: 1 / 3")'),'member usage');
+      await evaluate('document.querySelector("#notagent-input").focus()');
       await send('Input.insertText',{text:'Privacy fixture'});
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),true);
       const prePrivacyCount=await evaluate('window.__p52requests.length');await enter();assert.equal(await evaluate('window.__p52requests.length'),prePrivacyCount);
       await click('[data-testid=p55-inference-ack]');
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),false);
       await healthy('P5.5 explicit privacy acknowledgement gates identity button and inference composer');
-      await evaluate('window.__p55Ready=false;document.querySelector("[data-testid=pilot-budget-status]").open=true');
+      await evaluate('window.__p55Ready=false');await byText('Usage');
       await byText('Check budget ledger');
       await until(()=>evaluate('document.body.innerText.includes("AI access requires internal authorization")'),'P5.5 locked policy gate');
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),true);
-      await evaluate('document.querySelector("[data-testid=p55-policy-panel]").open=true');
+      await byText('Agreements');
       await until(()=>evaluate('document.body.innerText.includes("Internal access: Not authorized")'),'P5.5 policy state');
       await byText('Accept AI consent');
       await until(()=>evaluate('document.body.innerText.includes("AI test consent: Accepted")'),'P5.5 consent receipt');
       assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-testid=notagent-terminal] button")).find(b=>b.textContent.trim()==="Send").disabled'),true);
       await byText('Withdraw AI consent');
       await until(()=>evaluate('document.body.innerText.includes("AI test consent: Not accepted")&&window.__p55Receipts.length===2'),'P5.5 withdrawal');
+      await byText('Receipts');await until(()=>evaluate('document.body.innerText.includes("AI consent · withdrawn")'),'receipt response');
+      assert.equal(await evaluate('window.__p52requests.length'),prePrivacyCount);
       await healthy('P5.5 durable agreement UI and eligibility lock (mocked API)');
-      await evaluate('document.querySelector("[data-testid=pilot-budget-status]").open=true');
+      await byText('Usage');await until(()=>evaluate('!!document.querySelector("[data-testid=pilot-budget-status]")'),'usage response');
       await evaluate('window.__p53active=false');
       await byText('Check budget ledger');
       await until(()=>evaluate('window.__p53refresh===1 && document.body.innerText.includes("Budget ledger verified.")'),'P5.3 automatic refresh');
       await healthy('P5.3 Google entry, private Member usage and refresh fixture');
-      await byText('Sign out');
+      await byText('Sign out');await byText('Confirm sign out');
       await until(()=>evaluate('document.body.innerText.includes("Continue with Google")&&!document.querySelector("#notagent-input")'),'P5.3 logout clears transcript');
       await send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const original=window.fetch;window.fetch=async(u,o)=>u==='/api/ai/pilot-transparency'?Response.json({snapshot_day:'2026-11-29',model:'Dola-Seed-2.0-mini 260428',canonical_version:'v1.0',policy_version:'v1.0',policy_effective:false,counts_suppressed:true}):original(u,o);})()`});
       for(const route of ['privacy','terms','transparency','privacy-preview.html']){
