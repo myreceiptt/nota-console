@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import PrivatePilotChat from "./PrivatePilotChat";
 import TerminalTitle from "../terminal/TerminalTitle";
 import NotaMessage from "./NotaMessage";
+import type { SystemRequest } from "../../const/nota-system-request";
 
 type Phase = "checking" | "email" | "signed-in";
 type Payload = { authenticated?: boolean; status?: string; error?: string; google?: boolean; role?: "owner"|"member"; session_key?: string; url?: string };
@@ -100,7 +101,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
         return;
       }
       if (!response.ok || (!data.ledger&&!(data.role==="member"&&data.member_usage)) || typeof data.model_enabled !== "boolean") {
-        setLedger(null);setTokens(null);setModelReady(false);
+        setLedger(null);setTokens(null);setMemberUsage(null);setModelReady(false);
         setLedgerNotice("Budget ledger unavailable (" + (data.error || "invalid_response") + "). AI remains disabled.");
         return;
       }
@@ -112,7 +113,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       setModelReady(data.model_enabled===true);setPolicyReady(data.policy_ready);
       setLedgerNotice("Budget ledger verified.");
     } catch {
-      if (!controller.signal.aborted) {setLedger(null);setTokens(null);setModelReady(false);setLedgerNotice("Budget check unavailable. AI remains disabled.");}
+      if (!controller.signal.aborted) {setLedger(null);setTokens(null);setMemberUsage(null);setModelReady(false);setLedgerNotice("Budget check unavailable. AI remains disabled.");}
     } finally {
       if (!controller.signal.aborted) setLedgerBusy(false);
     }
@@ -211,23 +212,16 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
     }catch{setAdminNotice("Management request unavailable.");}
     finally{setAdminBusy(false);}
   }
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void handle("request_otp");
+  function requestSystem(kind:SystemRequest){
+    if(kind==="Usage"||kind==="Identity")void checkLedger();
+    if(kind==="Agreements"||kind==="Receipts"||kind==="Identity")void loadPolicy();
   }
-
-  return <section aria-label="Prof. NOTA conversation terminal" data-testid="notagent-terminal" className={`rounded-md w-full h-full bg-nota-gray-dark/[.96] border border-solid border-nota-border font-nota text-sm shadow-terminal flex flex-col overflow-hidden cursor-default resize transition-all duration-100 ${closed?"scale-0 opacity-0":"scale-100 opacity-100"}`}>
-    <TerminalTitle closeTerminal={()=>setClosed(true)} />
-    {phase === "signed-in" ? <>
-      <div className="shrink-0 max-h-[35%] overflow-y-auto terminal-scrollbar px-1 pt-1 text-nota-blue text-sm border-b border-nota-border">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-nota-green">{role==="owner"?"Owner session verified.":"Identity connected."}</span>
-          <span className={modelReady?"text-nota-green":"text-nota-yellow"}>{modelReady?"CONNECTED":"CHECK USAGE"}</span>
-          <button type="button" disabled={busy} onClick={()=>void handle("logout")} className="text-nota-yellow hover:text-nota-cyan">Sign out</button>
-        </div>
-        <details data-testid="pilot-budget-status" className="pb-1">
-          <summary className="terminal-bold">Usage · {tokens?((tokens.input_tokens+tokens.output_tokens).toLocaleString("en-US")+" / "+tokens.token_cap.toLocaleString("en-US")+" local tokens"):memberUsage?((memberUsage.input_tokens+memberUsage.output_tokens).toLocaleString("en-US")+" personal tokens"):"Ledger"}</summary>
-          <p role="status" className="text-nota-yellow">{ledgerNotice}</p>
+  function renderSystem(kind:SystemRequest,locked:boolean){
+    if(kind==="Identity")return <>Here is what we can share about your connected identity.<br/><br/>{role==="owner"?"Owner session verified.":"Identity connected."}<br/>Role: {role==="owner"?"Owner":"Member"}<br/>AI access: {ledgerBusy?"Checking…":modelReady?"Available":"Unavailable"}<br/>Internal access: {policyBusy?"Checking…":policy&&policyIdentity===identity?(policy.internal_access?"Authorized":"Not authorized"):"Unavailable"}<br/><br/>AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.</>;
+    if(kind==="Usage")return <div data-testid="pilot-budget-status">Here is the record of resources used while conversing with us. Current data, refreshed automatically.<br/><br/>
+    {memberUsage&&<p>Personal usage: {(memberUsage.input_tokens+memberUsage.output_tokens).toLocaleString("en-US")} tokens</p>}
+    {tokens&&role==="owner"&&<p>Shared usage: {(tokens.input_tokens+tokens.output_tokens).toLocaleString("en-US")} / {tokens.token_cap.toLocaleString("en-US")} local tokens</p>}
+              <p role="status" className="text-nota-yellow">{ledgerNotice}</p>
           {ledger&&<div>
             <p>Ledger: CONNECTED · Admission: {ledger.admission_enabled?"ON":"OFF"}</p>
             <p>Nominal USD cap: {usd(ledger.total_cap_microusd)} total / {usd(ledger.daily_cap_microusd)} daily</p>
@@ -239,31 +233,44 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
           </div>}
           {memberUsage&&<div><p>Your input / output: {memberUsage.input_tokens} / {memberUsage.output_tokens}</p><p>Your requests today: {memberUsage.daily_requests}{memberUsage.daily_limit!==undefined?" / "+memberUsage.daily_limit:""} (UTC)</p>{memberUsage.global_daily_available===false&&<p className="text-nota-yellow">Global daily request limit reached (UTC).</p>}<p>Completed: {memberUsage.completed_requests} · Reserved: {memberUsage.reserved_tokens}</p></div>}
           {google&&role==="owner"&&<details className="mt-1 border-t border-nota-border"><summary className="terminal-bold">Owner access management</summary>
-            <button type="button" disabled={adminBusy} onClick={()=>void manage({action:"list_members"})} className="text-nota-yellow mr-3">Load Members</button>
-            {ledger&&<button type="button" disabled={adminBusy} onClick={()=>{if(window.confirm(ledger.admission_enabled?"Pause all AI access?":"Resume budget admission within free-only caps? Internal authorization and data agreements remain required."))void manage({action:"set_admission",enabled:!ledger.admission_enabled});}} className="text-nota-yellow">{ledger.admission_enabled?"Pause AI":"Resume AI"}</button>}
+            <button type="button" disabled={locked||adminBusy} onClick={()=>void manage({action:"list_members"})} className="text-nota-yellow mr-3">Load Members</button>
+            {ledger&&<button type="button" disabled={locked||adminBusy} onClick={()=>{if(window.confirm(ledger.admission_enabled?"Pause all AI access?":"Resume budget admission within free-only caps? Internal authorization and data agreements remain required."))void manage({action:"set_admission",enabled:!ledger.admission_enabled});}} className="text-nota-yellow">{ledger.admission_enabled?"Pause AI":"Resume AI"}</button>}
             {adminNotice&&<p role="status">{adminNotice}</p>}
-            {members?.map(m=><div key={m.user_id} className="flex flex-wrap gap-2"><span className="break-all">{m.email} · {m.status} · {m.usage.daily_requests} today</span><button type="button" disabled={adminBusy} onClick={()=>void manage({action:"set_member",user_id:m.user_id,status:m.status==="active"?"blocked":"active"})} className="text-nota-yellow">{m.status==="active"?"Block":"Unblock"}</button></div>)}
+            {members?.map(m=><div key={m.user_id} className="flex flex-wrap gap-2"><span className="break-all">{m.email} · {m.status} · {m.usage.daily_requests} today</span><button type="button" disabled={locked||adminBusy} onClick={()=>void manage({action:"set_member",user_id:m.user_id,status:m.status==="active"?"blocked":"active"})} className="text-nota-yellow">{m.status==="active"?"Block":"Unblock"}</button></div>)}
             {members?.length===0&&<p>No Members.</p>}
           </details>}
           <p>BytePlus ModelArk · Dola-Seed-2.0-mini 260428 · Free-only, no paid fallback.</p>
           <p>Local usage is not the provider invoice or remaining account quota.</p>
-          <button type="button" disabled={ledgerBusy||busy} onClick={()=>void checkLedger()} className="text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Check budget ledger</button>
-        </details>
-        <p className="pb-1">AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.</p>
-        {google&&policyReady===false&&<p className="text-nota-yellow" role="status">AI access requires internal authorization and the agreements below.</p>}
-        {google&&<details className="pb-1" data-testid="p55-policy-panel"><summary className="terminal-bold">Pilot data agreements</summary>
-          <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are internal pilot acknowledgements only.</p><p>For account access, correction or deletion requests, contact Prof. NOTA. Signing out does not delete your account or usage records. Automatic deletion is disabled.</p>
+          <button type="button" disabled={locked||ledgerBusy||busy} onClick={()=>void checkLedger()} className="text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Check budget ledger</button>
+
+    </div>;
+    if(kind==="Agreements")return google?<div data-testid="p55-policy-panel">Here are the agreements that allow us to converse using artificial intelligence.<br/><br/>
+    <a className="terminal-link" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>{" · "}<a className="terminal-link" href="/terms" target="_blank" rel="noopener noreferrer">Terms of Use</a><br/><br/>
+              <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are internal pilot acknowledgements only.</p><p>For account access, correction or deletion requests, contact Prof. NOTA. Signing out does not delete your account or usage records. Automatic deletion is disabled.</p>
           {policy&&policyIdentity===identity&&<><p>Internal access: {policy.internal_access?"Authorized":"Not authorized"} · Identity agreements: {policy.identity_agreements?"Recorded":"Sign out and reconnect"} · AI test consent: {policy.ai_consent?"Accepted":"Not accepted"}</p>
           <p>I agree to send my prompts and relevant context to BytePlus ModelArk for internal pilot testing only. Provider safety logs and international processing may apply; no private data. I can withdraw this agreement.</p>
-          <button type="button" disabled={policyBusy||!policy.identity_agreements||policy.ai_consent} className="text-nota-yellow mr-3" onClick={()=>void loadPolicy("accept_ai")}>Accept AI consent</button>
-          <button type="button" disabled={policyBusy||!policy.ai_consent} className="text-nota-yellow" onClick={()=>void loadPolicy("withdraw_ai")}>Withdraw AI consent</button>
-          <details><summary className="terminal-bold">My Pilot agreement receipts</summary>{policy.receipts.map(r=><p key={r.receipt_id} className="break-all">{r.purpose} · {r.decision} · {r.version} · {r.recorded_at} · {r.receipt_id} · SHA-256 {r.text_sha256}</p>)}</details></>}
-          <button type="button" disabled={policyBusy} className="text-nota-yellow" onClick={()=>void loadPolicy()}>Refresh agreements</button>
+          <button type="button" disabled={locked||policyBusy||!policy.identity_agreements||policy.ai_consent} className="text-nota-yellow mr-3" onClick={()=>void loadPolicy("accept_ai")}>Accept AI consent</button>
+          <button type="button" disabled={locked||policyBusy||!policy.ai_consent} className="text-nota-yellow" onClick={()=>void loadPolicy("withdraw_ai")}>Withdraw AI consent</button>
+          </>}
+
+          <button type="button" disabled={locked||policyBusy} className="text-nota-yellow" onClick={()=>void loadPolicy()}>Refresh agreements</button>
           {policyNotice&&<p role="status">{policyNotice}</p>}
         </details>}
         {notice&&<p role="status" className="text-nota-red">{notice}</p>}
       </div>
-      <PrivatePilotChat key={identity||"legacy"} sessionKey={identity||undefined} active={active&&!closed} ready={modelReady&&!ledgerBusy&&!busy} unresolved={unresolved} onRefresh={checkLedger} onSessionExpired={()=>{setModelReady(false);void checkLedger();}}/>
+    </div>:<>Agreement information is unavailable for this legacy session.</>;
+    if(kind==="Receipts")return <>Here is the record of your agreements with us.<br/><br/>{policyBusy?"Checking agreements…":policy&&policyIdentity===identity?<>{policy.receipts.length===0?"No receipts recorded.":policy.receipts.map(r=><details key={r.receipt_id}><summary className="terminal-bold">{r.purpose==="preview_ai"?"AI consent":r.purpose==="preview_terms"?"Terms":r.purpose==="preview_privacy"?"Privacy":r.purpose} · {r.decision} · {r.recorded_at}</summary><p className="break-all">{r.version} · {r.receipt_id} · SHA-256 {r.text_sha256}</p></details>)}</>:"Receipts unavailable."}<br/><button type="button" disabled={locked||policyBusy} className="terminal-bold" onClick={()=>void loadPolicy()}>Refresh receipts</button></>;
+    return <>Would you like to sign out? This clears our conversation from the interface, but does not delete your account or usage records.<br/><br/><button type="button" disabled={locked||busy} className="terminal-bold" onClick={()=>void handle("logout")}>Confirm sign out</button></>;
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void handle("request_otp");
+  }
+
+  return <section aria-label="Prof. NOTA conversation terminal" data-testid="notagent-terminal" className={`rounded-md w-full h-full bg-nota-gray-dark/[.96] border border-solid border-nota-border font-nota text-sm shadow-terminal flex flex-col overflow-hidden cursor-default resize transition-all duration-100 ${closed?"scale-0 opacity-0":"scale-100 opacity-100"}`}>
+    <TerminalTitle closeTerminal={()=>setClosed(true)} />
+    {phase === "signed-in" ? <>
+      <PrivatePilotChat key={identity||"legacy"} sessionKey={identity||undefined} active={active&&!closed} ready={modelReady&&!ledgerBusy&&!busy} unresolved={unresolved} onRefresh={checkLedger} onSessionExpired={()=>{setModelReady(false);void checkLedger();}} onSystemRequest={requestSystem} renderSystem={renderSystem} accessNotice={notice||(!ledgerBusy&&!modelReady&&policyReady!==false?ledgerNotice==="Budget ledger verified."?"AI access currently unavailable. Check Usage.":ledgerNotice:"")} policyBlocked={google&&policyReady===false} accountBusy={busy||policyBusy||adminBusy}/>
     </> : <div className="min-h-0 flex-1 overflow-y-auto terminal-scrollbar px-1 pt-1 pb-2 text-nota-blue">
       <NotaMessage title={phase==="checking"?"Connect Your Identity":google?"Connect Your Identity":"Owner Access"}>
         Here, we can play, learn, and work together through conversations using artificial intelligence. Access is limited to authorized Prof. NOTA Inc. internal users.<br/><br/><br/>
