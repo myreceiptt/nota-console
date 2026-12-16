@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import PrivatePilotChat from "./PrivatePilotChat";
 import TerminalTitle from "../terminal/TerminalTitle";
 import NotaMessage from "./NotaMessage";
+import type { AccountAction } from "../../const/notagent-actions";
 
 type Phase = "checking" | "email" | "signed-in";
 type Payload = { authenticated?: boolean; status?: string; error?: string; google?: boolean; role?: "owner"|"member"; session_key?: string; url?: string };
@@ -112,7 +113,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       setModelReady(data.model_enabled===true);setPolicyReady(data.policy_ready);
       setLedgerNotice("Budget ledger verified.");
     } catch {
-      if (!controller.signal.aborted) {setLedger(null);setTokens(null);setModelReady(false);setLedgerNotice("Budget check unavailable. AI remains disabled.");}
+      if (!controller.signal.aborted) {setLedger(null);setTokens(null);setMemberUsage(null);setModelReady(false);setLedgerNotice("Budget check unavailable. AI remains disabled.");}
     } finally {
       if (!controller.signal.aborted) setLedgerBusy(false);
     }
@@ -147,7 +148,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
       ? session({ action: "accept_magic_link", access_token: accessToken })
       : resumeSession();
     void flow.then((data) => {
-      if (!cancelled) {setGoogle(data.google===true);setRole(data.role||"owner");setIdentity(data.session_key||"");setPhase(data.authenticated ? "signed-in" : "email");if(!data.authenticated&&new URLSearchParams(window.location.search).get("auth")==="failed")setNotice("Google connection failed. Please try again.");}
+      if (!cancelled) {setGoogle(data.google===true);setRole(data.role||"owner");setIdentity(data.session_key||"");setPhase(data.authenticated ? "signed-in" : "email");if(!data.authenticated){setLedger(null);setTokens(null);setMemberUsage(null);setMembers(null);setPolicy(null);setPolicyIdentity("");setModelReady(false);setPolicyReady(undefined);}if(!data.authenticated&&new URLSearchParams(window.location.search).get("auth")==="failed")setNotice("Google connection failed. Please try again.");}
     }).catch(() => {
       if (!cancelled) {
         setPhase("email");
@@ -189,6 +190,7 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
     const sequence=++policySequence.current;
     const current=()=>policySequence.current===sequence&&currentIdentity.current===identity;
     setPolicyBusy(true);setPolicyNotice("");
+    if(action)setModelReady(false);
     try{
       const response=await fetch("/api/ai/pilot-policy",{method:action?"POST":"GET",credentials:"same-origin",cache:"no-store",headers:{"X-NOTA-Session":identity,...(action?{"Content-Type":"application/json"}:{})},...(action?{body:JSON.stringify({action})}:{})});
       const data=await response.json();
@@ -216,17 +218,24 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
     void handle("request_otp");
   }
 
-  return <section aria-label="Prof. NOTA conversation terminal" data-testid="notagent-terminal" className={`rounded-md w-full h-full bg-nota-gray-dark/[.96] border border-solid border-nota-border font-nota text-sm shadow-terminal flex flex-col overflow-hidden cursor-default resize transition-all duration-100 ${closed?"scale-0 opacity-0":"scale-100 opacity-100"}`}>
-    <TerminalTitle closeTerminal={()=>setClosed(true)} />
-    {phase === "signed-in" ? <>
-      <div className="shrink-0 max-h-[35%] overflow-y-auto terminal-scrollbar px-1 pt-1 text-nota-blue text-sm border-b border-nota-border">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-nota-green">{role==="owner"?"Owner session verified.":"Identity connected."}</span>
-          <span className={modelReady?"text-nota-green":"text-nota-yellow"}>{modelReady?"CONNECTED":"CHECK USAGE"}</span>
-          <button type="button" disabled={busy} onClick={()=>void handle("logout")} className="text-nota-yellow hover:text-nota-cyan">Sign out</button>
-        </div>
-        <details data-testid="pilot-budget-status" className="pb-1">
-          <summary className="terminal-bold">Usage · {tokens?((tokens.input_tokens+tokens.output_tokens).toLocaleString("en-US")+" / "+tokens.token_cap.toLocaleString("en-US")+" local tokens"):memberUsage?((memberUsage.input_tokens+memberUsage.output_tokens).toLocaleString("en-US")+" personal tokens"):"Ledger"}</summary>
+  function showAccount(action:AccountAction){
+    if(action==="Identity"||action==="Usage")void checkLedger();
+    if((action==="Identity"||action==="Agreements"||action==="Receipts")&&google&&!policyBusy)void loadPolicy();
+  }
+  function accountResponse(action:AccountAction){
+    if(action==="Identity")return <NotaMessage title="Your Identity">
+      Here is what we can share about your connected identity. This is the current account state.<br/><br/>
+      Identity: <span className="text-nota-green">Connected</span><br/>
+      Role: {role==="owner"?"Owner":"Member"}<br/>
+      AI access: <span className={modelReady&&!ledgerBusy?"text-nota-green":"text-nota-yellow"}>{ledgerBusy?"Checking":modelReady?"Available":"Not available"}</span><br/>
+      Internal access: {policy&&policyIdentity===identity?(policy.internal_access?"Authorized":"Not authorized"):"Not verified here"}<br/><br/>
+      AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.<br/>
+      <a className="terminal-link" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>
+    </NotaMessage>;
+    if(action==="Usage")return <NotaMessage title="Your Usage">
+      Here is the current record of resources used while conversing with us. This is a system record, not an AI estimate.<br/><br/>
+      <div data-testid="pilot-budget-status">
+      {memberUsage&&<p>Personal usage: <span className="text-nota-green">{(memberUsage.input_tokens+memberUsage.output_tokens).toLocaleString("en-US")} tokens</span></p>}
           <p role="status" className="text-nota-yellow">{ledgerNotice}</p>
           {ledger&&<div>
             <p>Ledger: CONNECTED · Admission: {ledger.admission_enabled?"ON":"OFF"}</p>
@@ -248,22 +257,47 @@ export default function PrivatePilotAccess({ active }: { active: boolean }) {
           <p>BytePlus ModelArk · Dola-Seed-2.0-mini 260428 · Free-only, no paid fallback.</p>
           <p>Local usage is not the provider invoice or remaining account quota.</p>
           <button type="button" disabled={ledgerBusy||busy} onClick={()=>void checkLedger()} className="text-nota-yellow hover:text-nota-cyan disabled:opacity-40">Check budget ledger</button>
-        </details>
-        <p className="pb-1">AI-mediated · Public or dummy data only. Prompts go to BytePlus. Session-only history.</p>
-        {google&&policyReady===false&&<p className="text-nota-yellow" role="status">AI access requires internal authorization and the agreements below.</p>}
-        {google&&<details className="pb-1" data-testid="p55-policy-panel"><summary className="terminal-bold">Pilot data agreements</summary>
+
+      </div>
+    </NotaMessage>;
+    if(action==="Agreements")return <NotaMessage title="Our Agreements">
+      Here are the current agreements for conversing with us using artificial intelligence.<br/><br/>
+      <div data-testid="p55-policy-panel">
+      {google?<>
           <p>Public Privacy Policy and Terms of Service v1.0 are NOT EFFECTIVE. These are internal pilot acknowledgements only.</p><p>For account access, correction or deletion requests, contact Prof. NOTA. Signing out does not delete your account or usage records. Automatic deletion is disabled.</p>
           {policy&&policyIdentity===identity&&<><p>Internal access: {policy.internal_access?"Authorized":"Not authorized"} · Identity agreements: {policy.identity_agreements?"Recorded":"Sign out and reconnect"} · AI test consent: {policy.ai_consent?"Accepted":"Not accepted"}</p>
           <p>I agree to send my prompts and relevant context to BytePlus ModelArk for internal pilot testing only. Provider safety logs and international processing may apply; no private data. I can withdraw this agreement.</p>
           <button type="button" disabled={policyBusy||!policy.identity_agreements||policy.ai_consent} className="text-nota-yellow mr-3" onClick={()=>void loadPolicy("accept_ai")}>Accept AI consent</button>
           <button type="button" disabled={policyBusy||!policy.ai_consent} className="text-nota-yellow" onClick={()=>void loadPolicy("withdraw_ai")}>Withdraw AI consent</button>
-          <details><summary className="terminal-bold">My Pilot agreement receipts</summary>{policy.receipts.map(r=><p key={r.receipt_id} className="break-all">{r.purpose} · {r.decision} · {r.version} · {r.recorded_at} · {r.receipt_id} · SHA-256 {r.text_sha256}</p>)}</details></>}
+          </>}
           <button type="button" disabled={policyBusy} className="text-nota-yellow" onClick={()=>void loadPolicy()}>Refresh agreements</button>
           {policyNotice&&<p role="status">{policyNotice}</p>}
-        </details>}
-        {notice&&<p role="status" className="text-nota-red">{notice}</p>}
+
+</>:<p>Agreement management is unavailable for this legacy session.</p>}
       </div>
-      <PrivatePilotChat key={identity||"legacy"} sessionKey={identity||undefined} active={active&&!closed} ready={modelReady&&!ledgerBusy&&!busy} unresolved={unresolved} onRefresh={checkLedger} onSessionExpired={()=>{setModelReady(false);void checkLedger();}}/>
+      <a className="terminal-link" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>{" · "}<a className="terminal-link" href="/terms" target="_blank" rel="noopener noreferrer">Terms of Use</a>
+    </NotaMessage>;
+    if(action==="Receipts")return <NotaMessage title="Your Agreement Receipts">
+      Here is the current record of your agreements with us.<br/><br/>
+      {policyBusy?<p>Checking receipts…</p>:policy&&policyIdentity===identity?<div data-testid="nota-receipts">
+       {policy.receipts.length===0?<p>No recorded agreements.</p>:policy.receipts.map(r=><div key={r.receipt_id} className="mb-3 break-words">
+        <p>{r.purpose==="preview_ai"?"AI consent":r.purpose==="preview_privacy"?"Privacy":r.purpose==="preview_terms"?"Terms":r.purpose} · {r.decision} · {r.recorded_at}</p>
+        <details><summary className="terminal-bold">Receipt details</summary><p className="break-all">{r.version} · {r.receipt_id} · SHA-256 {r.text_sha256}</p></details>
+       </div>)}
+      </div>:<p>Receipts unavailable. No record assumed.</p>}
+      <button type="button" disabled={policyBusy} className="terminal-bold" onClick={()=>void loadPolicy()}>Refresh receipts</button>
+    </NotaMessage>;
+    return <NotaMessage title="Disconnect Your Identity">
+      Signing out ends your session and clears the local transcript. Your usage and agreement records remain.<br/><br/>
+      <button type="button" disabled={busy} className="terminal-bold" onClick={()=>void handle("logout")}>Confirm sign out</button>
+      {notice&&<p role="status" className="text-nota-yellow">{notice}</p>}
+    </NotaMessage>;
+  }
+
+  return <section aria-label="Prof. NOTA conversation terminal" data-testid="notagent-terminal" className={`rounded-md w-full h-full bg-nota-gray-dark/[.96] border border-solid border-nota-border font-nota text-sm shadow-terminal flex flex-col overflow-hidden cursor-default resize transition-all duration-100 ${closed?"scale-0 opacity-0":"scale-100 opacity-100"}`}>
+    <TerminalTitle closeTerminal={()=>setClosed(true)} />
+    {phase === "signed-in" ? <>
+      <PrivatePilotChat key={identity||"legacy"} sessionKey={identity||undefined} active={active&&!closed} ready={modelReady&&!ledgerBusy&&!busy} unresolved={unresolved} policyRequired={google&&policyReady===false} accountBusy={busy||policyBusy||adminBusy} onAccountAction={showAccount} accountResponse={accountResponse} accessNotice={notice||(!modelReady&&!ledgerBusy?ledgerNotice==="Budget ledger verified."?(policyReady===false?"AI access requires internal authorization and your agreements. Open Agreements.":memberUsage?.daily_limit!==undefined&&memberUsage.daily_requests>=memberUsage.daily_limit?"Your daily request limit has been reached (UTC). Open Usage.":"AI access is currently unavailable. Open Usage."):(ledgerNotice||"Checking access…"):"")} onRefresh={checkLedger} onSessionExpired={()=>{setModelReady(false);void checkLedger();}}/>
     </> : <div className="min-h-0 flex-1 overflow-y-auto terminal-scrollbar px-1 pt-1 pb-2 text-nota-blue">
       <NotaMessage title={phase==="checking"?"Connect Your Identity":google?"Connect Your Identity":"Owner Access"}>
         Here, we can play, learn, and work together through conversations using artificial intelligence. Access is limited to authorized Prof. NOTA Inc. internal users.<br/><br/><br/>

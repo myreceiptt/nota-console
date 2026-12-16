@@ -157,3 +157,16 @@ test('NOTAGENT reply formatting follows CONOTA without modifying source text',()
  assert.equal(showNotaSignature('','complete','stop'),false);
  assert.equal(showNotaSignature('Body','complete','stop'),true);
 });
+
+test('NOTAGENT account intent is local, bounded, and not a general command interpreter',()=>{
+ const {accountAction}=loadSource('src/const/notagent-actions.ts',{});
+ assert.equal(accountAction('Who am I?'),'Identity');
+ assert.equal(accountAction('How many tokens have I used?'),'Usage');
+ assert.equal(accountAction('What agreements have I accepted?'),'Agreements');
+ assert.equal(accountAction('Show me my agreement receipts.'),'Receipts');
+ assert.equal(accountAction('I want to sign out.'),'Sign out');
+ assert.equal(accountAction('Who are you?'),undefined);
+ assert.equal(accountAction('withdraw ai consent'),undefined);
+ assert.equal(accountAction('show another member receipts'),undefined);
+ assert.equal(accountAction('explain the usage of this code'),undefined);
+});
